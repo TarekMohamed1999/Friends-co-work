@@ -1,0 +1,36 @@
+# {$CW_DOMAIN} is the name users type. With a public DNS name Caddy gets a certificate automatically.
+# On a private network (no public DNS), add the line `tls internal` inside the block: Caddy then signs with its own CA,
+# and each user's computer must trust it once (see INSTALL.md).
+{$CW_DOMAIN:localhost} {
+	encode zstd gzip
+
+	@backend path /api/* /healthz /readyz
+	handle @backend {
+		# flush_interval -1: the run page streams progress over server-sent events
+		reverse_proxy api:8200 {
+			flush_interval -1
+			transport http {
+				response_header_timeout 5m
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	request_body {
+		max_size 60MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Strict-Transport-Security "max-age=31536000"
+	}
+}

@@ -1,0 +1,21 @@
+# One image, two roles: `api` (uvicorn, the default) and `worker` (arq). Build context: the repository root.
+FROM python:3.12-slim AS build
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+RUN pip install --no-cache-dir uv
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY backend/ ./
+RUN uv sync --frozen --no-dev
+
+FROM python:3.12-slim
+# libmagic: file-type detection on uploads. Health checks use Python, so curl is not needed.
+RUN apt-get update && apt-get install -y --no-install-recommends libmagic1 && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home cw && mkdir -p /data/files && chown -R cw /data
+COPY --from=build --chown=cw /app/backend /app/backend
+WORKDIR /app/backend
+ENV PATH="/app/backend/.venv/bin:$PATH" PYTHONUNBUFFERED=1 CW_FILES_DIR=/data/files
+USER cw
+EXPOSE 8200
+# Migrations and the idempotent seed run on every start of the api service.
+CMD ["sh", "-c", "alembic upgrade head && python -m app.cli seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8200 --proxy-headers --forwarded-allow-ips='*'"]

@@ -1,0 +1,105 @@
+# Production package. Run from this folder:  docker compose up -d --build
+name: friends-coworker
+
+x-app: &app
+  build: { context: .., dockerfile: deploy/Dockerfile.api }
+  restart: unless-stopped
+  environment:
+    CW_ENV: production
+    CW_SECRET_KEY: ${CW_SECRET_KEY:?set CW_SECRET_KEY in .env}
+    CW_DATABASE_URL: postgresql+asyncpg://cw:${CW_DB_PASSWORD:?set CW_DB_PASSWORD in .env}@postgres:5432/cw
+    CW_REDIS_URL: redis://redis:6379/0
+    CW_COOKIE_SECURE: "true"
+    CW_BOOTSTRAP_ERP_URL: ${CW_BOOTSTRAP_ERP_URL:?set CW_BOOTSTRAP_ERP_URL in .env}
+    CW_BOOTSTRAP_ERP_HOST: ${CW_BOOTSTRAP_ERP_HOST:-}
+    CW_OPENROUTER_API_KEY: ${CW_OPENROUTER_API_KEY:-}
+    CW_SENTRY_DSN: ${CW_SENTRY_DSN:-}
+  volumes: [ "files:/data/files" ]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  caddy:
+    build: { context: .., dockerfile: deploy/Dockerfile.web }
+    restart: unless-stopped
+    ports: [ "80:80", "443:443" ]
+    environment: { CW_DOMAIN: "${CW_DOMAIN:-localhost}" }
+    volumes: [ "caddy_data:/data", "caddy_config:/config" ]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD", "caddy", "version" ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  api:
+    <<: *app
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8200/healthz', timeout=3)" ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  worker:
+    <<: *app
+    command: [ "arq", "app.worker.WorkerSettings" ]
+    deploy: { replicas: "${CW_WORKERS:-2}" }
+    depends_on:
+      api: { condition: service_healthy }  # the api runs the migrations first
+    healthcheck:
+      # the worker writes `worker:heartbeat` every 15 s; unhealthy when it is older than 60 s
+      test: [ "CMD", "python", "-c", "import os,sys,time,redis; v=redis.Redis.from_url(os.environ['CW_REDIS_URL']).get('worker:heartbeat'); sys.exit(0 if v and time.time()-float(v)<60 else 1)" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cw
+      POSTGRES_DB: cw
+      POSTGRES_PASSWORD: ${CW_DB_PASSWORD:?set CW_DB_PASSWORD in .env}
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U cw -d cw" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: [ "redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction" ]
+    volumes: [ "redisdata:/data" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: cw
+      PGPASSWORD: ${CW_DB_PASSWORD}
+      PGDATABASE: cw
+    volumes: [ "backups:/backups" ]
+    depends_on:
+      postgres: { condition: service_healthy }
+    # a dump every night at 02:30 (container time, UTC); the 14 newest are kept
+    entrypoint: [ "sh", "-c", "while true; do s=$$(( ( $$(date -d 02:30 +%s) - $$(date +%s) + 86400 ) % 86400 )); sleep $$s; pg_dump -Fc -f /backups/cw-$$(date +%F).dump; ls -1t /backups/cw-*.dump | tail -n +15 | xargs -r rm -f; sleep 60; done" ]
+
+volumes:
+  files:
+  pgdata:
+  redisdata:
+  backups:
+  caddy_data:
+  caddy_config:
