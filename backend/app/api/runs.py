@@ -1,0 +1,187 @@
+import asyncio
+import json
+import uuid
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents import registry
+from app.api.deps import current_user, err, require_grant
+from app.core import db as cwdb
+from app.core import queue
+from app.core.config import get_config
+from app.core.db import get_db
+from app.core.redis import redis
+from app.core.security import encrypt
+from app.models import Agent, Feedback, LlmCall, Run, RunFile, ToolCall, User
+from app.services import intake, run_events, runs
+
+router = APIRouter(prefix="/api/v1")
+MAX_TEXT = 4000
+
+
+async def _run_for(db: AsyncSession, user: User, run_id: str) -> Run:
+    """The owner or an admin (read only) may see a run; anyone else gets the same 404 as a missing run."""
+    try:
+        r = await db.get(Run, uuid.UUID(run_id))
+    except ValueError:
+        r = None
+    if r is None or (r.user_id != user.id and not user.is_admin):
+        raise err(404, "NotFound", "Run not found")
+    return r
+
+
+@router.post("/agents/{slug}/runs", status_code=202)
+async def start_run(slug: str, request: Request, agent: Agent = Depends(require_grant("run")), user: User = Depends(current_user),
+                    db: AsyncSession = Depends(get_db)):
+    defn = registry.get(slug)
+    if agent.kind != "agent" or defn is None:
+        raise err(404, "NotFound", "Agent not found")
+    if not agent.is_enabled or agent.connection_id is None or not agent.model_id:
+        raise err(409, "AgentDisabled", "This agent is not switched on yet")
+    form = await request.form()
+    fields, uploads = {}, {}
+    for f in defn.input_fields:
+        v = form.get(f["key"])
+        if f["type"] == "file":
+            if v is None or not hasattr(v, "read"):
+                if f.get("required"):
+                    raise err(422, "ValidationError", f"Missing file: {f['label_en']}")
+                continue
+            uploads[f["key"]] = v
+        else:
+            v = (str(v).strip() if v is not None else "")
+            if not v and f.get("required"):
+                raise err(422, "ValidationError", f"Missing value: {f['label_en']}")
+            if len(v) > MAX_TEXT:
+                raise err(422, "ValidationError", f"{f['label_en']} is too long")
+            fields[f["key"]] = v
+    try:
+        run = await runs.create(db, user, agent, fields, uploads)
+    except intake.IntakeError as e:
+        raise err(e.status, e.type, e.message) from None
+    token = request.cookies.get(get_config().session_cookie, "")
+    await db.commit()
+    await queue.enqueue("execute_run", str(run.id), encrypt(token))
+    return {"id": str(run.id), "status": run.status}
+
+
+@router.get("/runs")
+async def list_runs(agent: str | None = None, status: str | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    q = select(Run, Agent.slug).join(Agent, Agent.id == Run.agent_id).order_by(Run.created_at.desc()).limit(50)
+    if not user.is_admin:
+        q = q.where(Run.user_id == user.id)
+    if agent:
+        q = q.where(Agent.slug == agent)
+    if status:
+        q = q.where(Run.status == status)
+    return [{"id": str(r.id), "agent": slug, "status": r.status, "summary": r.summary, "created_at": run_events.iso(r.created_at),
+             "cost_usd": float(r.cost_usd)} for r, slug in (await db.execute(q)).all()]
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    run = await _run_for(db, user, run_id)
+    snap = await run_events.snapshot(db, run)
+    files = (await db.execute(select(RunFile).where(RunFile.run_id == run.id))).scalars().all()
+    snap["files"] = [{"id": str(f.id), "filename": f.filename, "mime": f.mime, "size_bytes": f.size_bytes, "pages": f.pages,
+                      "sha256": f.sha256, "purged": f.purged_at is not None} for f in files]
+    snap["input_fields"] = run.input_fields
+    snap["ai_calls"] = [{"seq": c.seq, "model_id": c.model_id, "input_tokens": c.input_tokens, "output_tokens": c.output_tokens,
+                         "cost_usd": float(c.cost_usd), "latency_ms": c.latency_ms, "finish_reason": c.finish_reason, "zdr_enforced": c.zdr_enforced}
+                        for c in (await db.execute(select(LlmCall).where(LlmCall.run_id == run.id).order_by(LlmCall.seq))).scalars()]
+    snap["tool_calls"] = [{"tool": t.tool_name, "kind": t.kind, "status": t.status, "duration_ms": t.duration_ms, "args": t.args, "result": t.result}
+                          for t in (await db.execute(select(ToolCall).where(ToolCall.run_id == run.id).order_by(ToolCall.created_at))).scalars()]
+    snap["created_at"] = run_events.iso(run.created_at)
+    return snap
+
+
+@router.get("/runs/{run_id}/events")
+async def events(run_id: str, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Server-sent events: the current state first, then the state again after every change, until the run ends."""
+    run = await _run_for(db, user, run_id)
+    rid = run.id
+    await db.close()  # do not hold a database connection while streaming
+
+    async def state():
+        async with cwdb.session_maker()() as s:
+            return await run_events.snapshot(s, await s.get(Run, rid))
+
+    async def stream():
+        pubsub = redis().pubsub()
+        await pubsub.subscribe(run_events.channel(rid))  # subscribe before reading, so no change is missed
+        last = None
+        try:
+            while True:
+                snap = await state()
+                if snap != last:  # an event that changed nothing visible is not sent again
+                    last = snap
+                    yield f"event: state\ndata: {json.dumps(snap)}\n\n"
+                if snap["status"] in run_events.TERMINAL:
+                    return
+                while True:
+                    if await request.is_disconnected():
+                        return
+                    msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=10)
+                    if msg is not None:
+                        await asyncio.sleep(0.15)  # merge bursts of events into one update
+                        break
+                    yield ": keepalive\n\n"
+        finally:
+            await pubsub.unsubscribe()
+            await pubsub.aclose()
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel(run_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    run = await _run_for(db, user, run_id)
+    if run.user_id != user.id:
+        raise err(403, "PermissionError", "Only the person who started the run can cancel it")
+    if run.status in ("queued", "running"):
+        if run.status == "queued":
+            run.status = "cancelled"
+            run.error_type, run.error_message = "cancelled", "The run was cancelled"
+            await db.commit()
+            await run_events.publish(run.id, "run.finished")
+        else:
+            await runs.request_cancel(run.id)
+    return {"status": run.status}
+
+
+@router.get("/runs/{run_id}/files/{file_id}")
+async def download(run_id: str, file_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    run = await _run_for(db, user, run_id)
+    try:
+        f = await db.get(RunFile, uuid.UUID(file_id))
+    except ValueError:
+        f = None
+    if f is None or f.run_id != run.id or f.purged_at is not None or not f.storage_path:
+        raise err(404, "NotFound", "File not found")
+    return FileResponse(f.storage_path, media_type=f.mime, filename=f.filename or "file", content_disposition_type="attachment")
+
+
+class FeedbackBody(BaseModel):
+    verdict: str = Field(pattern="^(correct|partly|incorrect|hallucination)$")
+    note: str | None = Field(default=None, max_length=2000)
+    call_seq: int | None = Field(default=None, ge=1)  # the AI call the verdict is about, if it is about one
+
+
+@router.post("/runs/{run_id}/feedback", status_code=201)
+async def give_feedback(run_id: str, body: FeedbackBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Tell us whether the answer was right. Feeds the quality report; the note is never shown to the model."""
+    run = await _run_for(db, user, run_id)
+    call_id = None
+    if body.call_seq is not None:
+        call = (await db.execute(select(LlmCall).where(LlmCall.run_id == run.id, LlmCall.seq == body.call_seq))).scalar_one_or_none()
+        if call is None:
+            raise err(404, "NotFound", "AI call not found")
+        call_id = call.id
+    f = Feedback(run_id=run.id, llm_call_id=call_id, user_id=user.id, verdict=body.verdict, note=(body.note or "").strip() or None)
+    db.add(f)
+    await db.commit()
+    return {"id": str(f.id), "verdict": f.verdict}
