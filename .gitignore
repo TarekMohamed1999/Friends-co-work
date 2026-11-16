@@ -1,0 +1,10 @@
+.run/
+.env
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+uploads/
+frontend/dist/
+*.egg-info/
+*.tsbuildinfo
