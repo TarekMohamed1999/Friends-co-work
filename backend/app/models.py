@@ -1,0 +1,333 @@
+"""SQLAlchemy models for doc 03 section 6. Columns marked (P) hold payload and are
+set to NULL by the retention purge; the rows themselves follow metadata retention."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+import uuid_utils
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def uuid7() -> uuid.UUID:
+    return uuid.UUID(bytes=uuid_utils.uuid7().bytes)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Row:
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+def fk(table: str, nullable: bool = False, ondelete: str | None = None):
+    return mapped_column(UUID(as_uuid=True), ForeignKey(f"{table}.id", ondelete=ondelete), nullable=nullable)
+
+
+USD = Numeric(12, 6)
+NULLABLE_JSON = JSONB(none_as_null=True)
+
+
+class User(Base, Row):
+    __tablename__ = "users"
+    erp_user: Mapped[str] = mapped_column(String, unique=True)
+    full_name: Mapped[str] = mapped_column(String, default="")
+    language: Mapped[str] = mapped_column(String(2), default="en")
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Department(Base, Row):
+    __tablename__ = "departments"
+    slug: Mapped[str] = mapped_column(String, unique=True)
+    name_en: Mapped[str] = mapped_column(String)
+    name_ar: Mapped[str] = mapped_column(String)
+    icon: Mapped[str] = mapped_column(String, default="appstore")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    erp_department: Mapped[str | None] = mapped_column(String)
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+
+
+class DepartmentMember(Base, Row):
+    __tablename__ = "department_members"
+    __table_args__ = (UniqueConstraint("user_id", "department_id"),)
+    user_id: Mapped[uuid.UUID] = fk("users", ondelete="CASCADE")
+    department_id: Mapped[uuid.UUID] = fk("departments", ondelete="CASCADE")
+
+
+class ModelConnection(Base, Row):
+    __tablename__ = "model_connections"
+    name: Mapped[str] = mapped_column(String, unique=True)
+    kind: Mapped[str] = mapped_column(Enum("openrouter", "openai_compatible", name="connection_kind"))
+    base_url: Mapped[str] = mapped_column(String)
+    api_key_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    key_last4: Mapped[str] = mapped_column(String, default="")
+    zdr_attested_by: Mapped[uuid.UUID | None] = fk("users", nullable=True)
+    zdr_attested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ModelCatalog(Base, Row):
+    __tablename__ = "model_catalog"
+    __table_args__ = (UniqueConstraint("connection_id", "model_id"),)
+    connection_id: Mapped[uuid.UUID] = fk("model_connections", ondelete="CASCADE")
+    model_id: Mapped[str] = mapped_column(String)
+    display_name: Mapped[str] = mapped_column(String, default="")
+    price_in_per_mtok: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    price_out_per_mtok: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    price_cached_in_per_mtok: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    context_length: Mapped[int | None] = mapped_column(Integer)
+    supports_vision: Mapped[bool] = mapped_column(Boolean, default=False)
+    supports_tools: Mapped[bool] = mapped_column(Boolean, default=False)
+    supports_json_schema: Mapped[bool] = mapped_column(Boolean, default=False)
+    zdr_available: Mapped[bool] = mapped_column(Boolean, default=False)
+    refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Agent(Base, Row):
+    __tablename__ = "agents"
+    slug: Mapped[str] = mapped_column(String, unique=True)
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    kind: Mapped[str] = mapped_column(Enum("agent", "orchestrator", name="agent_kind"), default="agent")
+    name_en: Mapped[str] = mapped_column(String)
+    name_ar: Mapped[str] = mapped_column(String)
+    description_en: Mapped[str] = mapped_column(Text, default="")
+    description_ar: Mapped[str] = mapped_column(Text, default="")
+    code_version: Mapped[str] = mapped_column(String, default="")
+    prompt_version: Mapped[str] = mapped_column(String, default="")
+    required_capabilities: Mapped[list] = mapped_column(JSONB, default=list)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    connection_id: Mapped[uuid.UUID | None] = fk("model_connections", nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String)
+    temperature: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    max_output_tokens: Mapped[int | None] = mapped_column(Integer)
+    timeout_s: Mapped[int] = mapped_column(Integer, default=120)
+    max_turns: Mapped[int] = mapped_column(Integer, default=8)
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    run_cost_cap_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal("0.50"))
+
+
+class AgentGrant(Base, Row):
+    __tablename__ = "agent_grants"
+    __table_args__ = (UniqueConstraint("user_id", "agent_id"),)
+    user_id: Mapped[uuid.UUID] = fk("users", ondelete="CASCADE")
+    agent_id: Mapped[uuid.UUID] = fk("agents", ondelete="CASCADE")
+    can_run: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_approve: Mapped[bool] = mapped_column(Boolean, default=False)  # implies can_run
+
+
+class Conversation(Base, Row):
+    __tablename__ = "conversations"
+    user_id: Mapped[uuid.UUID] = fk("users")
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    title: Mapped[str] = mapped_column(String, default="")
+
+
+class Run(Base, Row):
+    __tablename__ = "runs"
+    __table_args__ = (
+        Index("ix_runs_user_created", "user_id", "created_at"),
+        Index("ix_runs_dept_created", "department_id", "created_at"),
+        Index("ix_runs_agent_status", "agent_id", "status"),
+    )
+    agent_id: Mapped[uuid.UUID] = fk("agents")
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    user_id: Mapped[uuid.UUID] = fk("users")
+    parent_run_id: Mapped[uuid.UUID | None] = fk("runs", nullable=True)
+    conversation_id: Mapped[uuid.UUID | None] = fk("conversations", nullable=True)
+    status: Mapped[str] = mapped_column(
+        Enum("queued", "running", "awaiting_approval", "completed", "failed", "cancelled", "blocked",
+             "awaiting_input", "superseded", name="run_status"),
+        default="queued",
+    )
+    state: Mapped[list | None] = mapped_column(NULLABLE_JSON)  # (P) saved SDK input list so a run can continue (Sprint 2)
+    input_fields: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    output: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    summary: Mapped[str] = mapped_column(String, default="")
+    model_id: Mapped[str | None] = mapped_column(String)
+    connection_id: Mapped[uuid.UUID | None] = fk("model_connections", nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String)
+    code_version: Mapped[str | None] = mapped_column(String)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(USD, default=Decimal(0))
+    fx_usd_egp: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    error_type: Mapped[str | None] = mapped_column(String)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class Message(Base, Row):
+    __tablename__ = "messages"
+    conversation_id: Mapped[uuid.UUID] = fk("conversations", ondelete="CASCADE")
+    role: Mapped[str] = mapped_column(String)
+    content: Mapped[str | None] = mapped_column(Text)  # (P)
+    run_id: Mapped[uuid.UUID | None] = fk("runs", nullable=True)
+
+
+class RunFile(Base, Row):
+    __tablename__ = "run_files"
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    filename: Mapped[str | None] = mapped_column(String)  # (P) names can be sensitive
+    mime: Mapped[str] = mapped_column(String)
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String)
+    pages: Mapped[int | None] = mapped_column(Integer)
+    storage_path: Mapped[str | None] = mapped_column(String)  # (P) file deleted at purge
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LlmCall(Base, Row):
+    __tablename__ = "llm_calls"
+    __table_args__ = (Index("ix_llm_calls_run_seq", "run_id", "seq"),)
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    seq: Mapped[int] = mapped_column(Integer)
+    connection_id: Mapped[uuid.UUID | None] = fk("model_connections", nullable=True)
+    model_id: Mapped[str] = mapped_column(String)
+    provider: Mapped[str | None] = mapped_column(String)
+    request_body: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P) exact bytes sent, no keys
+    response_body: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cached_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(USD, default=Decimal(0))
+    cost_source: Mapped[str] = mapped_column(Enum("provider", "catalog", name="cost_source"), default="provider")
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    finish_reason: Mapped[str | None] = mapped_column(String)
+    zdr_enforced: Mapped[bool] = mapped_column(Boolean, default=False)
+    generation_id: Mapped[str | None] = mapped_column(String)
+
+
+class ToolCall(Base, Row):
+    __tablename__ = "tool_calls"
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    llm_call_id: Mapped[uuid.UUID | None] = fk("llm_calls", nullable=True)
+    tool_name: Mapped[str] = mapped_column(String)
+    kind: Mapped[str] = mapped_column(Enum("read", "write_proposal", name="tool_kind"))
+    args: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    result: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    status: Mapped[str] = mapped_column(String, default="ok")
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class RunStep(Base, Row):
+    """A named step of a run, so progress shows again after a reload. No document content."""
+    __tablename__ = "run_steps"
+    __table_args__ = (UniqueConstraint("run_id", "seq"),)
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(Enum("file_read", "model_call", "tool_call", "evidence_check", "other", name="step_kind"))
+    label: Mapped[str] = mapped_column(String, default="")
+    state: Mapped[str] = mapped_column(Enum("running", "done", "failed", name="step_state"), default="running")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RunPlanItem(Base, Row):
+    """The agent's visible to-do list, replaced on every update_plan call."""
+    __tablename__ = "run_plan_items"
+    __table_args__ = (UniqueConstraint("run_id", "seq"),)
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    seq: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)  # (P)
+    state: Mapped[str] = mapped_column(Enum("todo", "doing", "done", "skipped", name="plan_state"), default="todo")
+    note: Mapped[str | None] = mapped_column(Text)  # (P)
+
+
+class ProposedAction(Base, Row):
+    __tablename__ = "proposed_actions"
+    __table_args__ = (Index("ix_proposals_user_status", "user_id", "status"),)
+    run_id: Mapped[uuid.UUID] = fk("runs")
+    user_id: Mapped[uuid.UUID] = fk("users")  # runner = the only approver
+    agent_id: Mapped[uuid.UUID] = fk("agents")
+    action: Mapped[str] = mapped_column(Enum("insert_draft", "update_draft", "call_method", name="proposal_action"))
+    target_doctype: Mapped[str] = mapped_column(String)
+    target_name: Mapped[str | None] = mapped_column(String)
+    payload: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P) after decision
+    preview: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
+    base_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(
+        Enum("pending", "executing", "executed", "rejected", "failed", "expired", name="proposal_status"),
+        default="pending",
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    result_doctype: Mapped[str | None] = mapped_column(String)
+    result_name: Mapped[str | None] = mapped_column(String)
+    erp_error: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Feedback(Base, Row):
+    __tablename__ = "feedback"
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    llm_call_id: Mapped[uuid.UUID | None] = fk("llm_calls", nullable=True)
+    user_id: Mapped[uuid.UUID] = fk("users")
+    verdict: Mapped[str] = mapped_column(Enum("correct", "partly", "incorrect", "hallucination", name="verdict"))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class UsageDaily(Base, Row):
+    __tablename__ = "usage_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "department_id", "agent_id", "user_id", "connection_id", "model_id", name="uq_usage_daily"),
+        Index("ix_usage_daily_day", "day"),
+    )
+    day: Mapped[date] = mapped_column(Date)
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    agent_id: Mapped[uuid.UUID] = fk("agents")
+    user_id: Mapped[uuid.UUID] = fk("users")
+    connection_id: Mapped[uuid.UUID | None] = fk("model_connections", nullable=True)
+    model_id: Mapped[str] = mapped_column(String)
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    output_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(USD, default=Decimal(0))
+
+
+class AuditEvent(Base, Row):
+    __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_at_event", "at", "event"),)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor_user_id: Mapped[uuid.UUID | None] = fk("users", nullable=True)
+    event: Mapped[str] = mapped_column(String)
+    object_type: Mapped[str | None] = mapped_column(String)
+    object_id: Mapped[str | None] = mapped_column(String)
+    before: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
+    after: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
+    ip: Mapped[str | None] = mapped_column(String)
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSONB)
+    updated_by: Mapped[uuid.UUID | None] = fk("users", nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
