@@ -61,7 +61,7 @@ A table of breakdown lines with rate, supplier, date, document link, alternative
 | --- | --- | --- | --- | --- | --- |
 | 4 Similar items | From the golden set (Q21) | Arabic, structured output | ZDR, no training | About 1k in / 0.2k out per item without history (assumption) | Unmeasured |
 
-Starting model (M-48, to confirm on the golden set): **NVIDIA Nemotron or another cheaper model**. The free Nemotron variants (`:free`) are **not allowed** because they have no zero-retention endpoint (BR-03); the paid `nvidia/nemotron-3.5-lightning` ($0.07 / $0.20 per million tokens) or `nemotron-3-nano-30b-a3b` ($0.06 / $0.24) are the cheap alternatives. The web-page reading step (M-42) needs the same check.
+Starting model (M-48, M-50, to confirm on the golden set): **paid `nvidia/nemotron-3.5-lightning`**, with the free variant ruled out and other cheap models (`deepseek-v4-flash-0731`, `nemotron-3-nano-30b-a3b`) compared against it. The free Nemotron variants (`:free`) are **not allowed** because they have no zero-retention endpoint (BR-03); the paid `nvidia/nemotron-3.5-lightning` ($0.07 / $0.20 per million tokens) or `nemotron-3-nano-30b-a3b` ($0.06 / $0.24) are the cheap alternatives. The web-page reading step (M-42) needs the same check.
 
 ## 9. Data sensitivity
 
