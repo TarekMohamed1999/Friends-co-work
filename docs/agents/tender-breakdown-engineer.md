@@ -35,8 +35,8 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | 2 | Shortlist candidates per line | Code | Port of contracting-hub `match_templates`: normalised Arabic text, number and unit agreement, token overlap; top 8 per line |
 | 3 | Choose the match | Model | Given the line and its shortlist, choose one or "none" with a reason; a vote of more than one reading may be used if the golden set shows it helps (hub `vote.py`) |
 | 4 | Check | Code | Unit must agree (or be convertible); every number in the template name must appear in the BOQ text or the line is flagged; a "none" with a very close template raises a question |
-| 5 | Ask when close | Human | Two candidates within a small margin: question with both and "neither" (FR-AGT-11) |
-| 6 | Build a breakdown for "none" | Model | From the closest existing templates' breakdowns first; model knowledge only for what is missing, labelled "model knowledge – check" |
+| 5 | Ask when more than one template fits | Human | The agent **asks, it does not pick** (M-27): when two or more candidates are plausible, a question shows the BOQ line and each candidate (title, unit, description) with "neither" (FR-AGT-11). The margin that counts as "plausible" is set from the golden set. One question per line, batched on one screen |
+| 6 | Build a breakdown for "none" | Model | From the closest existing templates' breakdowns first; model knowledge **is allowed to suggest** what is missing (M-27), always labelled "model knowledge – check", shown as a suggestion the engineer accepts or edits, never applied silently |
 | 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); no match becomes "create resource item" (labour, subcontract, equipment) or "material gap" |
 | 8 | Hand over | Code | Matches go to T5; "none" lines go to T3 for a title and to T4 after approval |
 
@@ -91,7 +91,7 @@ Quality tab: edit rate per agent; a spike in "none" or in edited matches after a
 - [ ] At least 95% accuracy on the golden set; false match rate under 2%.
 - [ ] Never proposes a template that is not in the ERP.
 - [ ] Every breakdown line has a source label; model-knowledge lines are visibly marked.
-- [ ] A close call raises a question and uses the answer.
+- [ ] When more than one template is plausible, it asks and uses the answer; it never picks silently.
 - [ ] No ERP write by this agent (test with a zero-POST assertion).
 
 ## 15. Open questions
