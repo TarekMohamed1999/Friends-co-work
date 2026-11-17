@@ -24,7 +24,7 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 
 | Output | Type | Fields | Evidence required |
 | --- | --- | --- | --- |
-| BOQ lines | List | `item_no` (client's, e.g. `3.2.1a`), `section_key`, `description`, `unit_text`, `uom` (ERP UOM or null), `quantity`, `kind` (line, section, note) | Sheet and cell, or page, plus a short exact quote |
+| BOQ lines | List | `boq_item_no` (unique on the Tender: section, item and sub-letter, e.g. `3.1.ب`), `item_no` (as printed), `section_key`, `description`, `parent_text` (for a sub-item: the text of the numbered row above it, else empty), `unit_text`, `uom` (ERP UOM or null), `quantity`, `kind` (line, section, note) | Sheet and cell, or page, plus a short exact quote |
 | Sections | List | `key`, `title`, order | Same |
 | Skipped rows | List | Row reference and why (blank, total, note, repeated header) | Same |
 | Rate columns found | Warning | A client BOQ has no rates (M-22). If the file has price columns anyway, they are listed as ignored and never copied to the output or to `add_boq_lines` | Cell references |
@@ -36,7 +36,7 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 | --- | --- | --- | --- |
 | 1 | Prepare the file | Code | Existing file intake; spreadsheets keep sheets, cells and merged ranges |
 | 2 | Find BOQ sheets and the header row | Code | Port of contracting-hub `boq_excel.find_boq_sheets` and `_header_columns` (Arabic and English headers) |
-| 3 | Read rows, sections, sub-items | Code | Port of `parse_boq`: section ordinals ("أولا"), numbered lines, lettered sub-items a/b/c/d under one number, the "بالمتر المكعب :" measure prefix kept in the text but not used as the unit |
+| 3 | Read rows, sections, sub-items | Code | Port of `parse_boq`: section ordinals ("أولا"), numbered lines, lettered sub-items (ب, ج, د) under one number, each kept as its **own line** with the parent row's text as `parent_text` (M-23); the parent row is also its own line; no check compares sub-item quantities with the parent's, the "بالمتر المكعب :" measure prefix kept in the text but not used as the unit |
 | 4 | Read numbers | Code | Quantities are copied from cells, never retyped by the model; Western digits normalised |
 | 5 | Map units to ERP UOM | Code, then human | Lookup against ERP UOM list with a unit synonym table (م3, م٣, m3 → Cubic Meter); no match becomes a question to the engineer (FR-AGT-11) |
 | 6 | Resolve ambiguous rows | Model | Only rows code could not classify (heading vs. line vs. note, merged cells); one batch call with the row and its neighbours |
@@ -106,4 +106,4 @@ Usage page per agent; Audit page for the AI calls; the flag rate and rejection r
 
 ## 15. Open questions
 
-Q21 model choice; Q24 reuse of the hub's parser; Q20 more golden BOQs; whether sub-items a/b/c/d become separate Tender lines (the hub treats them so; confirm with the Tender team).
+Q21 model choice; Q24 reuse of the hub's parser; Q20 more golden BOQs. Settled (M-23): sub-items are separate lines.

@@ -16,7 +16,7 @@ For a BOQ line that has no Work Item Template, propose the template's title, uni
 
 | Input | Format | Limits | Required | Notes |
 | --- | --- | --- | --- | --- |
-| Unmatched BOQ lines | List from T1/T2 | Up to 200 per run | Yes | Number, full description, unit |
+| Unmatched BOQ lines | List from T1/T2 | Up to 200 per run | Yes | Number, full description, `parent_text` for sub-items (it holds the spec the sub-item lacks), unit |
 
 ## 4. Outputs
 

@@ -16,7 +16,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 
 | Input | Format | Limits | Required | Notes |
 | --- | --- | --- | --- | --- |
-| BOQ lines | Output of T1 (by reference to a run) or a pasted/uploaded list | Up to 500 lines per run, processed in batches | Yes | Lines already matched can be skipped |
+| BOQ lines | Output of T1 (by reference to a run) or a pasted/uploaded list | Up to 500 lines per run, processed in batches | Yes | Sub-items carry `parent_text`; matching uses it with the line's own text. Lines already matched can be skipped |
 | Tender | ERP Tender name | One | No | For context (category, project type) |
 
 ## 4. Outputs
