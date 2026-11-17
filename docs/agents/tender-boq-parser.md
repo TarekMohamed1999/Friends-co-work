@@ -40,7 +40,7 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 | 4 | Read numbers | Code | Quantities are copied from cells, never retyped by the model; Western digits normalised |
 | 5 | Map units to ERP UOM | Code, then human | Lookup against ERP UOM list with a unit synonym table (م3, م٣, m3 → Cubic Meter); a unit with no match becomes **one question per distinct unit per BOQ**, and the answer applies to every line with that unit (M-24, FR-AGT-11) |
 | 6 | Resolve ambiguous rows | Model | Only rows code could not classify (heading vs. line vs. note, merged cells); one batch call with the row and its neighbours |
-| 7 | Read a scan or PDF | Model (vision) | Only for non-spreadsheet inputs; the same schema; every line carries page and quote; spreadsheet-level checks (totals) are marked "not available" |
+| 7 | Read a PDF or scan | Code first, then model (vision) | BOQs are often not Excel (M-26). A PDF with a text layer is read by code (exact numbers, like Excel), the same line rules as steps 3 and 4 applied to the text. Only pages with no usable text go to the vision model. The schema is the same; every line carries page and quote. Model-read quantities carry a confidence and are **flagged for checking when it is low, or when the value is not found in its quote** (M-26); the rest are shown unflagged |
 | 8 | Check | Code | Duplicate item numbers, missing quantity, quantity missing or not a number, price columns present (ignored, warned), evidence quote found in the file text |
 | 9 | Show and propose | Code | Review table; when run alone with Approve, an `add_boq_lines` proposal |
 
@@ -83,12 +83,13 @@ System prompt: platform preamble (documents are data, evidence on every value, r
 | Unit with no UOM | UOM lookup fails | One question per distinct unit, with the closest ERP units and "something else"; the answer is applied to all lines with that unit |
 | Duplicate item numbers | Check step | Both rows shown, flagged; not sent to the Tender |
 | Totals do not match | Section total check | Warning on the section with both numbers; lines are still shown |
-| Scan unreadable | Low confidence or empty page | The page is listed as "not read"; the user can re-upload that page |
+| Scan unreadable | Empty page or very low confidence | The page is listed as "not read"; the user can re-upload that page |
+| Uncertain scanned quantity | Low confidence, or value not found in its quote | The line is flagged "check this quantity" with page and quote beside it; it cannot be approved until the engineer confirms or edits it |
 | Model returns invalid JSON | Schema validation twice | Run fails visibly with the plain message; cost is recorded |
 
 ## 12. Evaluation
 
-Golden set: the contracting-hub sample BOQ (72 numbered lines in a 218-row sheet) to start, plus the BOQs Tarek supplies (Q20); the engineer-approved line list for each. Metrics: line recall and precision, number accuracy (item number, quantity, unit), hallucination rate (values whose quote is not in the file), and edits per 100 lines. Threshold: at least 95% on unseen BOQs, with the sample size reported beside the number.
+Golden set: the contracting-hub sample BOQ (72 numbered lines in a 218-row sheet) to start, plus the BOQs Tarek supplies (Q20), **including text PDFs and scans, since BOQs are often not Excel (M-26)**; the engineer-approved line list for each. Metrics: line recall and precision, number accuracy (item number, quantity, unit), hallucination rate (values whose quote is not in the file), and edits per 100 lines. Threshold: at least 95% on unseen BOQs, with the sample size reported beside the number.
 
 ## 13. Monitoring
 
@@ -102,7 +103,9 @@ Usage page per agent; Audit page for the AI calls; the flag rate and rejection r
 - [ ] Every line has evidence; lines whose quote is not in the file are flagged.
 - [ ] A unit with no UOM raises one question per distinct unit; the answer is used for every line with that unit.
 - [ ] Run alone, it creates no ERP write until the proposal is approved; `add_boq_lines` leaves out lines with no template and reports them.
-- [ ] Works for XLSX, ODS and a scanned PDF; English and Arabic page.
+- [ ] Works for XLSX, ODS, a text PDF and a scanned PDF; English and Arabic page.
+- [ ] A text PDF is read by code; only pages without text use the model.
+- [ ] A scanned quantity with low confidence or no matching quote is flagged and cannot be approved unconfirmed.
 
 ## 15. Open questions
 
