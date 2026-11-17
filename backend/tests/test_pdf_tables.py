@@ -114,3 +114,25 @@ def test_arabic_pdf_made_by_libreoffice_reads_like_its_spreadsheet():
     assert [(x.boq_item_no, x.unit_text, x.qty) for x in boq.lines] == [
         ("1.1", "م3", 100.0), ("1.2", "م3", 50.0), ("2.1", "م3", 10.0), ("2.1.ب", "م3", 5.0), ("2.3", "مقطوعية", 2.0), ("2.4", "م.ط", 7.0)]
     assert boq.lines[3].parent_text and all(x.page == 1 for x in boq.lines)
+
+
+def test_a_figure_on_the_amount_row_below_an_item_is_that_items_quantity():
+    """Real run: pages print the item, a "which total in m3" row and an "only ... (words)" row holding the unit and figure. The model filed the
+    figure under "total", so the items had no quantity and were dropped as notes (items 6-10 of the sample)."""
+    from app.agents.departments.tender.boq_sheet import parse_boq_scans
+    from app.agents.departments.tender.scan_reader import ScanPage, ScanRow, to_dicts
+    page = ScanPage(rows=[
+        ScanRow(kind="line", item_no="٦", description="بالمتر المكعب توريد وعمل خرسانة عادية"),
+        ScanRow(kind="total", description="ما جميعه بالمتر المكعب"),
+        ScanRow(kind="total", description="فقط ستمائة ثمانية وثمانون لا غير", unit="م٣", quantity_text="٦٨٨", quote="م٣ ٦٨٨", confidence=0.99),
+        ScanRow(kind="line", item_no="٧", description="بالمتر المكعب خرسانة مسلحة"),
+        ScanRow(kind="total", description="فقط ألفان وستمائة وخمسة وعشرون لا غير", unit="م٣", quantity_text="٢٦٢٥", quote="م٣ ٢٦٢٥", confidence=0.99),
+    ])
+    rows = to_dicts(page, 0.8)
+    assert [r["kind"] for r in rows] == ["line", "total", "line"]  # the amount rows that carried a figure were used up
+    boq = parse_boq_scans({11: rows}, [])
+    assert [(x.qty, x.page) for x in boq.lines] == [(688.0, 11), (2625.0, 11)]
+    assert all(any("amount row below" in p for p in x.problems) for x in boq.lines)  # the engineer confirms a moved quantity
+    inline = to_dicts(ScanPage(rows=[ScanRow(kind="line", item_no="1", description="حفر", unit="م3", quantity_text="9750", quote="م3 9750"),
+                                     ScanRow(kind="total", description="فقط", unit="م3", quantity_text="55", quote="55")]), 0.8)
+    assert inline[0]["quantity_text"] == "9750" and inline[0]["flag"] is None  # a line with its own quantity is untouched

@@ -31,6 +31,7 @@ class ScanRow(BaseModel):
     quantity_text: str | None = None  # exactly as printed, e.g. "1,200" or "٣٠٠"
     quote: str | None = None  # the quantity cell and a few words around it, as printed
     confidence: float = 1.0  # how sure the model is of the quantity digits, 0 to 1
+    moved: bool = False  # set by code, never by the model: the quantity came from the amount row below the item
 
 
 class ScanPage(BaseModel):
@@ -46,6 +47,8 @@ every number and word as printed), unit (as printed, null if none), quantity_tex
 null if the quantity cell is empty), quote (the quantity cell and a few words around it, as printed), confidence (0 to 1: how sure you are of the
 digits of the quantity).
 Never calculate, convert, translate, correct or complete anything. Do not read price columns: if a row has prices printed, ignore them.
+Some pages print each item, then a row "which total in m3" and a row "only ... (amount in words)" that carries the unit and the figure: that figure
+is the item's quantity, so give it on the item's own row (unit and quantity_text), never as a "total" row. "total" is only a sum over several items.
 A lettered sub-item (ب, ج, د) is its own row. Skip page headers, footers, stamps and page numbers.
 If the page has no readable BOQ rows, answer readable=false with no rows."""
 
@@ -70,14 +73,38 @@ def _digits(text: str) -> str:
     return re.sub(r"[^\d.]", "", western_digits(text.replace("٫", ".").replace("٬", "").replace(",", "")))
 
 
+MOVED_FLAG = "The quantity was on the amount row below the item, not on the item's own row: check it against the page."
+
+
+def _attach_amount_rows(rows: list[ScanRow]) -> list[ScanRow]:
+    """Some BOQs print an item, then a row "which total in m3" and a row "only ... (amount in words)" with the unit and the figure. A model
+    often files that figure under "total" or "note", leaving the item with no quantity, and the item would then be dropped as a note. So a
+    line with no quantity takes the first quantity found below it, before the next line or section; the line is flagged for checking."""
+    out: list[ScanRow] = []
+    used: set[int] = set()
+    for i, r in enumerate(rows):
+        if i in used:
+            continue
+        if r.kind == "line" and not (r.quantity_text or "").strip():
+            for j in range(i + 1, len(rows)):
+                n = rows[j]
+                if n.kind in ("line", "section"):
+                    break
+                if n.kind in ("total", "note") and (n.quantity_text or "").strip():
+                    r = r.model_copy(update={"quantity_text": n.quantity_text, "unit": r.unit or n.unit, "quote": n.quote or n.quantity_text,
+                                             "confidence": min(r.confidence, n.confidence), "moved": True})
+                    used.add(j)
+                    break
+        out.append(r)
+    return out
+
+
 def to_dicts(page: ScanPage, min_confidence: float) -> list[dict]:
     """The rows of one page for `pdf_tables` (header rows dropped), each with the flag the quantity earned."""
     out = []
-    for r in page.rows:
-        if r.kind == "header":
-            continue
+    for r in _attach_amount_rows([r for r in page.rows if r.kind != "header"]):
         out.append({"kind": r.kind, "item_no": r.item_no, "description": r.description, "unit": r.unit, "quantity_text": r.quantity_text,
-                    "quote": r.quote, "flag": quantity_flag(r, min_confidence)})
+                    "quote": r.quote, "flag": MOVED_FLAG if r.moved else quantity_flag(r, min_confidence)})
     return out
 
 

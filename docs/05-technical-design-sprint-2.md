@@ -410,3 +410,8 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 ### Department Runs tab (Nov 17, 2026)
 
 - The tab was a static placeholder (BRD §8 "department run history"). It now calls `GET /runs?department=<slug>` (new filter; returns `agent_name_en/ar`; child runs hidden; the last 50; a user sees their own runs, an admin all) and links each row to `/d/:dept/a/:agent?run=:id`. Tests: backend 253, frontend 67.
+
+### T1 scans: a quantity on the amount row (Nov 17, 2026)
+
+- **Found on a real 14-page scanned BOQ (run 01a1ea8c):** pages 11 and 12 print each item, a "which total in m3" row and an "only ... (amount in words)" row that holds the unit and figure. The model filed the figure under `total`, so items 6-10 had no quantity and were dropped as notes: only page 10's five lines showed, with no warning. Pages 1-5, 7-9, 13, 14 and page 6 hold no items (conditions, notes), so "not read" was right for them.
+- **Fix:** `scan_reader._attach_amount_rows` gives a line with no quantity the first quantity found below it (a `total` or `note` row, before the next line or section), and flags the line ("the quantity was on the amount row below the item: check it"). The page prompt now says the figure belongs on the item's row. Test: `test_pdf_tables.py` (real rows). Re-run the BOQ to see all ten lines.
