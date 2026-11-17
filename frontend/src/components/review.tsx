@@ -64,6 +64,7 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
   return (
     <div className="flex flex-col gap-6">
       <Warnings items={output.warnings} />
+      {output.style && <p role="status" className="text-sm text-muted-foreground">{t('review.style', { style: t(`review.styleName.${output.style}`) })}</p>}
       {output.material_gaps.length > 0 && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-gold/40 bg-gold-soft px-4 py-3 text-sm text-gold-text">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span dir="auto">{t('review.gaps', { items: output.material_gaps.join(', ') })}</span>

@@ -25,6 +25,10 @@ const out = (over: Partial<MatchOutput> = {}): MatchOutput => ({ answer: 'x', li
 const run = (over: Partial<RunSnapshot> = {}): RunSnapshot => ({ id: 'r1', status: 'completed', summary: '', output: null, error: null, cost_usd: 0, model_id: null, steps: [], plan: [], proposals: [], ...over })
 
 describe('ReviewScreen', () => {
+  it('shows the breakdown style the proposals were built with', () => {
+    renderWith(<ReviewScreen run={run()} output={out({ style: 'subcontract' })} readOnly={false} />)
+    expect(screen.getByText('Breakdown style: subcontract')).toBeInTheDocument()
+  })
   it('shows matches and proposed templates, filters to what needs attention, and approves only the clean lines', () => {
     renderWith(<ReviewScreen run={run()} output={out()} readOnly={false} />)
     expect(screen.getByText('BOQ lines and their templates (3)')).toBeInTheDocument()

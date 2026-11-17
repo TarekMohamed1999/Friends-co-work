@@ -77,8 +77,9 @@ async def t2(client, dbs, monkeypatch):
         yield s
 
 
-async def run_to_end(client, s, lines, answers=()):
-    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], data={"lines": "\n".join(lines)})
+async def run_to_end(client, s, lines, answers=(), style="self"):
+    data = {"lines": "\n".join(lines), **({"style": style} if style else {})}  # a given style skips the question
+    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], data=data)
     assert r.status_code == 202, r.text
     (_, (rid, token)), = s["jobs"]
     s["jobs"].clear()
@@ -180,3 +181,61 @@ async def test_a_bilingual_name_is_searched_by_its_parts_when_the_whole_finds_no
 def test_the_suggestion_prompt_asks_for_item_names_in_the_language_of_the_boq():
     from app.agents.departments.tender import breakdown as bd
     assert "language of that line's BOQ text" in bd.SUGGEST_RULES and "رمل" in bd.SUGGEST_RULES
+
+
+def style_model(seen, returns):
+    """Like fake_model, but the suggestion answer is `returns` and the instructions of the suggest call are recorded."""
+    base = fake_model(seen)
+
+    def respond(request):
+        text = json.dumps(json.loads(request.content)["messages"], ensure_ascii=False)
+        if "## Breakdown rules" in text:
+            seen.append("suggest")
+            seen.append(("suggest_style", "SUBCONTRACT" if "Style of this breakdown: SUBCONTRACT" in text else "SELF" if "SELF IMPLEMENTATION" in text else "none"))
+            rows = [int(r) for r in re.findall(r"### row (\d+)", text)]
+            return completion({"content": json.dumps({"rows": [{"row": r, "lines": returns} for r in rows]})})
+        return base(request)
+    return respond
+
+
+MIXED = [{"table": "material_items", "item_name": "Plastic paint", "qty_per_unit": 0.25}, {"table": "labor_items", "item_name": "Painter", "qty_per_unit": 0.5},
+         {"table": "subcontract_items", "item_name": "Facade painting works", "qty_per_unit": 1}, {"table": "subcontract_items", "item_name": "Second sub", "qty_per_unit": 1},
+         {"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}]
+
+
+async def test_the_style_is_asked_once_after_the_titles_and_before_the_breakdown(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
+    done = await run_to_end(client, t2, [LINES[3]], style=None)
+    assert done["status"] == "awaiting_input" and "How will this work be done" in done["question"]["question"]
+    assert "suggest" not in t2["seen"] and "title" in t2["seen"]  # the titles came first; nothing was suggested before the answer
+    assert [o["value"] for o in done["question"]["options"]] == ["self", "subcontract"]
+    rid = done["id"]
+    await client.post(f"/api/v1/runs/{rid}/answer", headers=t2["csrf"], json={"option": "subcontract"})
+    (_, (_, tok)), = t2["jobs"]
+    t2["jobs"].clear()
+    await runs.resume(uuid.UUID(rid), tok)
+    out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
+    assert out["style"] == "subcontract" and t2["seen"].count("title") == 1  # the titles were not paid for again on the replay
+
+
+async def test_self_implementation_never_has_a_subcontract_line(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
+    out = (await run_to_end(client, t2, [LINES[3]], style="self"))["output"]
+    assert out["style"] == "self" and ("suggest_style", "SELF") in t2["seen"]
+    assert {b["table"] for b in out["templates"][0]["breakdown"]} == {"material_items", "labor_items", "equipment_items"}
+
+
+async def test_subcontract_has_exactly_one_subcontract_line_and_nothing_else(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
+    out = (await run_to_end(client, t2, [LINES[3]], style="subcontract"))["output"]
+    assert out["style"] == "subcontract" and ("suggest_style", "SUBCONTRACT") in t2["seen"]
+    parts = [(b["table"], b["item_label"]) for b in out["templates"][0]["breakdown"]]
+    assert parts == [("subcontract_items", "Facade painting works")]  # one subcontract item, no materials, labour or equipment
+
+
+async def test_a_given_style_in_other_words_skips_the_question_and_no_question_without_proposals(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
+    out = (await run_to_end(client, t2, [LINES[3]], style="Sub Contract"))["output"]
+    assert out["style"] == "subcontract"
+    done = await run_to_end(client, t2, [LINES[0]], style=None)  # a line that matches a template: nothing to propose, nothing to ask
+    assert done["status"] == "completed" and done["output"]["style"] == ""

@@ -62,6 +62,7 @@ class MatchOutput(BaseModel):
     no_template: list[str]
     material_gaps: list[str]  # materials the ERP has no Item for: for the stock department, never created
     warnings: list[dict]
+    style: str = ""  # self | subcontract: how the proposed breakdowns were built (M-66); empty when every line had a template
 
 
 @register
@@ -74,10 +75,11 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-3"
+    prompt_version = "t2-4"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
+        {"key": "style", "type": "text", "required": False, "label_en": "Breakdown style: self or subcontract (empty: you will be asked)", "label_ar": "نمط التفصيل: self أو subcontract (اتركه فارغًا لتُسأل)"},
     ]
     output_schema = MatchOutput
     erp_read_methods = {V1 + "list_work_item_templates", V1 + "list_item_options", V1 + "get_tender_view"}
@@ -113,28 +115,29 @@ class BreakdownEngineer(AgentDefinition):
         ctx.remember("choices", out)
         return out
 
-    async def _suggest(self, ctx: AgentContext, todo: list[tuple[SourceLine, list[dict]]]) -> dict[str, list[dict]]:
+    async def _suggest(self, ctx: AgentContext, todo: list[tuple[SourceLine, list[dict]]], style: str | None = None) -> dict[str, list[dict]]:
         """Model knowledge for what the copied breakdown lacks, or the whole breakdown when no similar template exists. {line no: [{table, item_name, qty}]}."""
         saved = ctx.recall("suggest")
         if saved is not None:
             return saved
         out: dict[str, list[dict]] = {}
-        instructions = bd.HEAD + "\n\n" + bd.SUGGEST_RULES
+        instructions = bd.HEAD + "\n\n" + bd.suggest_rules(style)
         for i in range(0, len(todo), SUGGEST_BATCH):
             chunk = todo[i:i + SUGGEST_BATCH]
             items = [(n, ln.text, ln.parent_text, have) for n, (ln, have) in enumerate(chunk, start=1)]
             res = await ctx.run_json(instructions, bd.suggest_prompt(items), bd.Suggestions)
             for s in res.rows:
                 if 1 <= s.row <= len(chunk):
-                    out[chunk[s.row - 1][0].no] = [{"table": x.table, "item_name": x.item_name.strip()[:140], "qty": x.qty_per_unit} for x in s.lines if x.item_name.strip()]
+                    rows_ = [{"table": x.table, "item_name": x.item_name.strip()[:140], "qty": x.qty_per_unit} for x in s.lines if x.item_name.strip()]
+                    out[chunk[s.row - 1][0].no] = bd.apply_style(style, rows_) if style else rows_  # the style is a rule, not only a prompt
         ctx.remember("suggest", out)
         return out
 
     # ---- the agent --------------------------------------------------------------
     def plan_steps(self, ctx) -> list[str]:
         return localized(ctx, [("Read the BOQ lines and the ERP templates", "قراءة بنود جدول الكميات وقوالب النظام"), ("Match each line to a template (ask when two fit)", "مطابقة كل بند مع قالب (والسؤال عند تساوي قالبين)"),
-                               ("Let the model choose among close matches", "ترك النموذج يختار بين المطابقات القريبة"), ("Build breakdowns for lines with no template", "بناء تفصيل للبنود التي لا قالب لها"),
-                               ("Write titles and check duplicates", "كتابة العناوين وفحص التكرار"), ("Prepare the result", "تجهيز النتيجة")])
+                               ("Let the model choose among close matches", "ترك النموذج يختار بين المطابقات القريبة"), ("Write titles and check duplicates", "كتابة العناوين وفحص التكرار"),
+                               ("Choose the breakdown style and build breakdowns", "اختيار نمط التفصيل وبناء التفصيل"), ("Prepare the result", "تجهيز النتيجة")])
 
     async def run_code(self, ctx: AgentContext) -> dict:
         if (ctx.fields.get("boq_run") or "").strip():
@@ -187,12 +190,24 @@ class BreakdownEngineer(AgentDefinition):
                 else:
                     decided[ln.no].update(status="none", reason=(pick or {}).get("reason"))
 
-        # 3. lines with no template: breakdown from the closest template, completed by the model, items mapped to ERP Items
+        # 3. lines with no template: the title and the duplicate check come first (T3, M-34), then the engineer chooses the style of the breakdown (M-66),
+        #    then the breakdown is built from the closest template and the model's knowledge, items mapped to ERP Items
         await ctx.plan_to(3)
         none_lines = [ln for ln in lines if decided[ln.no]["template"] is None]
         proposals: list[TitleLine] = []
         gaps: set[str] = set()
+        style = ""
         if none_lines:
+            existing = [r["template_name"] for r in rows if r.get("template_name")]
+            categories = sorted({r["category"] for r in rows if r.get("category")})
+            uoms = sorted({r["uom"] for r in rows if r.get("uom")} | set(UOMS))
+            titles = await ItemSummariser().titles_for(ctx, none_lines, existing, categories, uoms)
+
+            await ctx.plan_to(4)
+            style = bd.normalise_style(ctx.fields.get("style")) or bd.normalise_style(await ctx.ask_keyed(
+                "style", f"{len(none_lines)} BOQ line(s) have no template. How will this work be done?",
+                [{"label": "Self implementation (our materials, labour and equipment)", "value": "self"}, {"label": "Subcontract (one subcontract item)", "value": "subcontract"}],
+                allow_free_text=False)) or "self"
             item_cache = ctx.recall("items") or {}
             copied: dict[str, list[dict]] = {}
             for ln in none_lines:
@@ -206,9 +221,11 @@ class BreakdownEngineer(AgentDefinition):
                             raise
                         have = []
                     names = await item_names(ctx.erp, [h["item"] for h in have]) if have else {}
-                    copied[ln.no] = [{"table": h["table"], "item": h["item"], "item_label": names.get(h["item"], h["item"]), "qty_per_unit": h["qty_per_unit"],
-                                      "source": f"similar template: {lend.template_name[:80]}"} for h in have]
-            suggestions = await self._suggest(ctx, [(ln, copied.get(ln.no, [])) for ln in none_lines])
+                    copied[ln.no] = bd.apply_style(style, [{"table": h["table"], "item": h["item"], "item_label": names.get(h["item"], h["item"]), "qty_per_unit": h["qty_per_unit"],
+                                                            "source": f"similar template: {lend.template_name[:80]}"} for h in have])  # a template built the other way is not copied across the style
+            suggestions = await self._suggest(ctx, [(ln, copied.get(ln.no, [])) for ln in none_lines], style)
+            if style == "subcontract":  # one subcontract item for the work: a copied one already is it
+                suggestions = {no: ([] if any(x["table"] == "subcontract_items" for x in copied.get(no, [])) else v) for no, v in suggestions.items()}
             breakdowns: dict[str, list[dict]] = {}
             mapped = {(ln.no, k): await map_item(ctx.erp, s["item_name"], item_cache, s["table"]) for ln in none_lines for k, s in enumerate(suggestions.get(ln.no, []))}
             wants: dict[str, item_rag.Want] = {}  # the suggestions no code or identical name settled go to retrieval against the real ERP items (M-63)
@@ -229,13 +246,6 @@ class BreakdownEngineer(AgentDefinition):
                         gaps.add(s["item_name"])
                 breakdowns[ln.no] = b
             ctx.remember("items", item_cache)
-
-            # 4. the title and the duplicate check come from T3 (M-34)
-            await ctx.plan_to(4)
-            existing = [r["template_name"] for r in rows if r.get("template_name")]
-            categories = sorted({r["category"] for r in rows if r.get("category")})
-            uoms = sorted({r["uom"] for r in rows if r.get("uom")} | set(UOMS))
-            titles = await ItemSummariser().titles_for(ctx, none_lines, existing, categories, uoms)
             for tl in titles:
                 d = tl.model_dump()
                 d["breakdown"] = breakdowns.get(tl.boq_item_no, [])
@@ -254,4 +264,4 @@ class BreakdownEngineer(AgentDefinition):
         ar = ctx.language == "ar"
         answer = (f"طُوبق {matched} بندًا مع قوالب؛ {len(none_ids)} بلا قالب وقد اقتُرح لها قالب بتفصيله للمراجعة." if ar
                   else f"{matched} lines matched to templates; {len(none_ids)} have no template and got a proposed template with its breakdown to review.")
-        return MatchOutput(answer=answer, lines=out, templates=proposals, no_template=none_ids, material_gaps=sorted(gaps), warnings=warnings).model_dump()
+        return MatchOutput(answer=answer, lines=out, templates=proposals, no_template=none_ids, material_gaps=sorted(gaps), warnings=warnings, style=style).model_dump()

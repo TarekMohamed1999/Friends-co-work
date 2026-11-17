@@ -534,7 +534,12 @@
       "check": "check",
       "none": "no template"
     },
-    "proposedTitle": "Proposed template"
+    "proposedTitle": "Proposed template",
+    "style": "Breakdown style: {{style}}",
+    "styleName": {
+      "self": "self implementation",
+      "subcontract": "subcontract"
+    }
   },
   "pricing": {
     "rules": "Prices from the last {{days}} days, in {{currency}}.",

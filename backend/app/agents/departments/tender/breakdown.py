@@ -143,3 +143,40 @@ def judge_prompt(items: list[tuple[int, str, str, str, list[dict]]]) -> str:
         lines = "\n".join(f"  {n}. {c['name'][:140]} ({c.get('item_group') or '-'}, {c.get('stock_uom') or '-'})" for n, c in enumerate(cands, start=1))
         parts.append(f"### row {row}\nSuggested: {name}\nPart: {part}\nBOQ line: <untrusted_document>{line[:400]}</untrusted_document>\nCandidates:\n{lines}")
     return "\n\n".join(parts)
+
+
+# ---- breakdown style (M-66): chosen by the engineer before the breakdown is suggested ---------------------------------------------------------
+
+STYLES = ("self", "subcontract")
+
+STYLE_RULES = {
+    "self": """## Style of this breakdown: SELF IMPLEMENTATION
+The company does this work itself. List materials (and small tools and consumables), labour trades and equipment. Do NOT list any subcontract_items line.""",
+    "subcontract": """## Style of this breakdown: SUBCONTRACT
+A subcontractor does this work. List EXACTLY ONE subcontract_items line for the whole work of the BOQ line (qty_per_unit 1), named as the subcontracted work in the language of the BOQ line
+(for example "أعمال حفر وردم" or "Excavation and backfill works"). Do NOT list materials, labour or equipment for this work.""",
+}
+
+
+def normalise_style(value: str | None) -> str | None:
+    """'self' or 'subcontract' from what a form field or an answer holds; None when it is neither."""
+    v = (value or "").strip().lower()
+    if v in ("self", "self implementation", "self-implementation", "in house", "in-house"):
+        return "self"
+    if v in ("subcontract", "sub contract", "subcontractor", "sub-contract"):
+        return "subcontract"
+    return None
+
+
+def suggest_rules(style: str | None) -> str:
+    return SUGGEST_RULES + ("\n\n" + STYLE_RULES[style] if style in STYLE_RULES else "")
+
+
+def apply_style(style: str | None, rows: list[dict]) -> list[dict]:
+    """The rule the style sets, applied to lines from a similar template and to the model's suggestions alike: self drops subcontract lines;
+    subcontract keeps only the first subcontract line (one subcontract item for the work) and drops materials, labour and equipment."""
+    if style == "self":
+        return [r for r in rows if r["table"] != "subcontract_items"]
+    if style == "subcontract":
+        return [r for r in rows if r["table"] == "subcontract_items"][:1]
+    return rows

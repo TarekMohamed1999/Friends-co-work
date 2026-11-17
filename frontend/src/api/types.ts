@@ -224,6 +224,7 @@ export interface MatchOutput {
   no_template: string[]
   material_gaps: string[]
   warnings: { type: string; message: string }[]
+  style?: 'self' | 'subcontract' | ''
 }
 export const isMatchOutput = (o: unknown): o is MatchOutput =>
   !!o && Array.isArray((o as MatchOutput).templates) && Array.isArray((o as MatchOutput).lines) && Array.isArray((o as MatchOutput).no_template)

@@ -54,6 +54,7 @@ class TenderPipeline(AgentDefinition):
     input_fields = [
         {"key": "file", "type": "file", "required": True, "label_en": "Client BOQ (Excel, ODS, CSV, PDF or image)", "label_ar": "جدول كميات العميل (Excel أو ODS أو CSV أو PDF أو صورة)"},
         {"key": "tender", "type": "text", "required": False, "label_en": "Tender (optional, e.g. TND-2026-00001)", "label_ar": "العطاء (اختياري، مثل TND-2026-00001)"},
+        {"key": "style", "type": "text", "required": False, "label_en": "Breakdown style: self or subcontract (empty: you will be asked)", "label_ar": "نمط التفصيل: self أو subcontract (اتركه فارغًا لتُسأل)"},
     ]
     output_schema = PackageOutput
     # No ERP method of its own: every read and write belongs to a child agent (FR-ORC-02).
@@ -81,7 +82,7 @@ class TenderPipeline(AgentDefinition):
             if slug == T1:
                 fields = {"tender": tender} if tender else {}
             elif slug == T2:
-                fields = {"boq_run": ids[T1]}
+                fields = {"boq_run": ids[T1], **({"style": ctx.fields["style"].strip()} if (ctx.fields.get("style") or "").strip() else {})}  # empty: T2 asks after the titles
             elif slug == T5:
                 fields = {"breakdown_run": ids[T2]}
             try:

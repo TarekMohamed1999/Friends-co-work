@@ -80,8 +80,8 @@ async def pipe(client, dbs, monkeypatch):
         registry._REGISTRY.update({k: v for k, v in keep.items() if v is not None})
 
 
-async def go(client, s, tender="TND-1"):
-    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], data={"tender": tender}, files={"file": ("boq.csv", b"a,b\n1,2\n", "application/octet-stream")})
+async def go(client, s, tender="TND-1", style=None):
+    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], data={"tender": tender, **({"style": style} if style else {})}, files={"file": ("boq.csv", b"a,b\n1,2\n", "application/octet-stream")})
     assert r.status_code == 202, r.text
     (_, (rid, token)), = s["jobs"]
     s["jobs"].clear()
@@ -144,3 +144,11 @@ def test_the_pipeline_gets_a_longer_budget_than_timeout_times_turns():
     d = TenderPipeline()
     assert d.budget_s(120, 8) == 3600 and d.budget_s(600, 10) == 6000  # the agent's own setting wins when it is longer
     assert registry.get("tender.pricing").budget_s(120, 8) == 960  # other agents keep timeout x turns
+
+
+async def test_the_breakdown_style_is_passed_to_t2_only_when_given(client, dbs, pipe):
+    await go(client, pipe)
+    assert "style" not in SEEN["t2_fields"]  # not given: T2 asks the engineer after the titles
+    SEEN.clear()
+    await go(client, pipe, style="subcontract")
+    assert SEEN["t2_fields"]["style"] == "subcontract"

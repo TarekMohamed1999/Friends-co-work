@@ -34,7 +34,7 @@ Take a BOQ file and a Tender and run T1 → T2/T3 → T5 in order, then present 
 | --- | --- | --- | --- |
 | 1 | Understand the request | Model | Routes to an agent tool; with no runnable agent for the request, says so |
 | 2 | Run T1 | Child run | The lines |
-| 3 | Run T2 | Child run | Matches and breakdowns |
+| 3 | Run T2 | Child run | Matches, titles, then **the breakdown style question (self implementation or subcontract, M-66)**, then breakdowns; the style can be given on the BOQ to Tender form, otherwise T2 asks and the question shows on the package page |
 | 4 | Run T3 for lines with none | Child run | Titles |
 | 5 | Run T5 | Child run | Prices |
 | 6 | Assemble | Code | The package from the child runs' outputs; no model rewriting of numbers |

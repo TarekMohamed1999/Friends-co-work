@@ -534,7 +534,12 @@
       "check": "راجع",
       "none": "بلا قالب"
     },
-    "proposedTitle": "القالب المقترح"
+    "proposedTitle": "القالب المقترح",
+    "style": "نمط التفصيل: {{style}}",
+    "styleName": {
+      "self": "تنفيذ ذاتي",
+      "subcontract": "مقاول باطن"
+    }
   },
   "pricing": {
     "rules": "أسعار آخر {{days}} يومًا، بعملة {{currency}}.",
