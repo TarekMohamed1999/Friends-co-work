@@ -143,7 +143,8 @@ def test_item_names_match_by_words_and_unmatched_names_offer_the_nearest_items()
     from app.agents.departments.tender.item_map import pick
     rows = [{"name": "WAT-1", "item_name": "Water - مياه"}, {"name": "SND-1", "item_name": "Sand coarse"}]
     m = pick("مياه", rows)
-    assert (m.code, m.how) == ("WAT-1", "close")  # every word of the wanted name is in the item name: a close match, flagged
+    assert m.code is None and m.options[0]["item"] == "WAT-1"  # every word is in the item name: offered first, never taken for the engineer
+    assert pick("water - مياه", rows).code == "WAT-1"  # an identical name is taken
     none = pick("زلط مغسول", rows)
     assert none.code is None and none.how == "none" and {o["item"] for o in none.options} == {"SND-1", "WAT-1"}  # offered, never chosen
 
@@ -161,7 +162,7 @@ async def test_a_bilingual_name_is_searched_by_its_parts_when_the_whole_finds_no
     erp = Erp()
     cache = {}
     m = await map_item(erp, "Cement - أسمنت", cache)
-    assert m.code == "CEM-1" and erp.queries[0] == "Cement - أسمنت" and "أسمنت" in erp.queries
+    assert m.code == "CEM-1" and erp.queries[0] == "Cement - أسمنت" and "أسمنت" in erp.queries  # the item name is identical, found through its part
     n = len(erp.queries)
     await map_item(erp, "Cement - أسمنت", cache)
     assert len(erp.queries) == n  # one lookup per distinct name

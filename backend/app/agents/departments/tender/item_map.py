@@ -1,8 +1,7 @@
 """Breakdown item name -> an existing ERP Item (ported idea from contracting-hub `intake/item_map.py`).
 
-An item with no match, or no close one, is never invented and never created (M-38): the line gets `item: None` and the Push stays blocked until
-the engineer enters an existing code on the screen (M-39). Matching is by code, then exact name, then a close name; a close (not exact) match
-is shown as a hint to check."""
+An item with no identical match is never guessed and never created (M-38): the line gets `item: None` and the Push stays blocked until the engineer
+picks one of the nearest existing items, or enters an existing code, on the screen (M-39). Only a code or an identical name is taken automatically."""
 
 import difflib
 import re
@@ -45,8 +44,8 @@ def pick(wanted: str, rows: list[dict]) -> ItemMatch:
     best, score = ranked[0], score_of(ranked[0])
     if score >= 0.999:
         return ItemMatch(best["name"], best.get("item_name"), "exact", score)
-    if score >= CLOSE:
-        return ItemMatch(best["name"], best.get("item_name"), "close", score)
+    # A close name is not the item: "Water" is a word of "Chemical Water Treatment Kit". Only an identical name is taken for the engineer; a close
+    # one is offered first among the options, to be clicked (M-38: no match means no item).
     return ItemMatch(None, None, "none", score, [{"item": r["name"], "item_label": r.get("item_name") or r["name"]} for r in ranked[:3]])
 
 
