@@ -1,6 +1,6 @@
 # ERP method spec: `get_subcontract_rates`
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft, for the ERP developer to review · Needed by: the Tender pricing agent (T5), [agent spec](../agents/tender-pricing.md), decisions M-55 and M-56 · App: `contracting`, external API v1
+Nov 17, 2026 · Tarek Mohamed · Status: **WITHDRAWN (M-58): the pricing agent reads contracts with a platform service account, so this method is not needed** · Needed by: the Tender pricing agent (T5), [agent spec](../agents/tender-pricing.md), decisions M-55 and M-56 · App: `contracting`, external API v1
 
 ## 1. Why
 

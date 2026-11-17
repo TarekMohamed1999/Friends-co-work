@@ -53,7 +53,9 @@ Price each breakdown line from the company's own purchase history and show the s
 
 ## 7. Human approval points
 
-A table of breakdown lines with rate, supplier, date, document link, alternatives and flags; the engineer picks a different alternative or types a rate by hand before approving. Until the new ERP method exists the agent shows and exports prices but writes none.
+**What the engineer sees (M-57):** per breakdown item only the final rate, its basis (average, last, lowest, typed), how many documents it rests on and flags (no history, no recent price, converted, contract price old). **Never** a supplier, document name, date, individual price or old reference price. The documents and prices behind a rate are kept on the server, visible to nobody in the platform, and are purged with the other payloads. **Reads (M-58):** all price reads use the dedicated read-only service account, not the user's session; the agent and the platform audit record that the lookup happened, not the prices.
+
+A table of breakdown lines with rate, basis and flags; the engineer picks another basis or types a rate by hand before approving. Until the new ERP method exists the agent shows and exports prices but writes none.
 
 ## 8. Model selection
 

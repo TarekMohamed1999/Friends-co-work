@@ -1,6 +1,8 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.10 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.11 (draft for approval)
+
+> **Changes in 1.11 (M-55, M-57, M-58):** (1) **Subcontract prices:** the unit price of an Approved Subcontractor Contract line is the price for the subcontract part of a Tender line (FR-PRC-07). (2) **Tender users never see actual purchase or contract prices:** T5 shows only the final rate with its basis, document count and flags (FR-PRC-08). (3) **Exception to principle 3:** the pricing agent's price reads (Purchase Invoice, Purchase Order, Supplier Quotation, Subcontractor Contract, exchange rates) use one dedicated **platform service account**, read only, not the signed-in user's session (FR-PRC-09). All writes and every other agent stay as the user.
 
 > **Changes in 1.10 (M-43):** guardrails for FR-PRC-02..05 confirmed. **Changes in 1.10:** the pricing agent (T5) gets two optional price sources for a line with no recent price: an engineer-triggered internet price search and engineer-uploaded price lists kept on the platform (new section 8.16, FR-PRC-01..06; M-42). Both are Could priority in Sprint 2 and sit on the cut line (doc 05 §14). Also recorded in doc 05: pricing rules M-41.
 >
@@ -80,7 +82,7 @@ The aim is to make data entry faster and better controlled for technical staff, 
 
 1. **Human-in-the-loop.** Reading ERP data within the user's own permissions needs no approval. Every create or update is a *proposed action* that the user who ran the agent approves or rejects. Proposals expire after 7 days (configurable).
 2. **Drafts only.** Agents may create or update documents only while they are drafts (docstatus 0). Submit, cancel, amend, delete and rename are never available to agents.
-3. **Act as the user.** Every ERP call uses the signed-in user's own ERP session, so an agent can never exceed the user's ERP permissions.
+3. **Act as the user.** Every ERP call uses the signed-in user's own ERP session, so an agent can never exceed the user's ERP permissions. **One exception (M-58):** the pricing agent's read-only price lookups use a dedicated service account, because Tender users must not see purchase or contract prices (FR-PRC-08, FR-PRC-09).
 4. **Zero-retention providers only.** A model connection is usable only if zero retention and no training are enforced per request (OpenRouter) or attested by the admin under a provider contract (other endpoints).
 5. **Approval right is a grant.** A user may run an agent without the right to approve its writes. Write steps are then hidden, and they use the agent's results as advice only.
 6. **Budgets are hard limits.** At 80% of a monthly budget the admin sees an alert; at 100% the agent or department stops until the next month or until the admin raises the limit.
@@ -377,6 +379,9 @@ flowchart LR
 | FR-PRC-04 | Uploaded price lists are **kept on the platform** until the owner or an admin deletes them. They are not removed by the payload retention purge. **Visible to the Tender team** (users granted the Tender department); only the uploader or an admin can delete (M-43). | Could | S2 (cut line) | BR-03 |
 | FR-PRC-05 | Price list rates count as a price source for T5. A list **counts even if older than the maximum age, but with a visible warning** that its date is older than the limit (M-43). | Could | S2 (cut line) | BR-01 |
 | FR-PRC-06 | Every web search and every price list upload, view and deletion is recorded in the audit log. | Could | S2 (cut line) | BR-12 |
+| FR-PRC-07 | The unit price on a line of an **Approved Subcontractor Contract** for a work item template is the price for the subcontract part of a Tender line that uses that template (newest contract by default). A contract price has no age limit; a visible flag says when it is old. **M-55.** | Must | S2 | BR-01 |
+| FR-PRC-08 | **Tender users never see actual purchase or contract prices.** T5's result shows per item only the final rate, its basis, the number of documents behind it and flags; no supplier, document name, date, individual price or "old" reference price, in the screen, the API, exports and logs. The engineer may switch the basis or type a rate. **M-57.** | Must | S2 | BR-03 |
+| FR-PRC-09 | T5 reads purchase and contract prices with a dedicated, read-only **platform service account** held on the server, never the user's session; the use is audited (run, agent, item count, never the prices). Exception to principle 3. **M-58.** | Must | S2 | BR-03, BR-12 |
 
 ### 9. Non-functional requirements
 
