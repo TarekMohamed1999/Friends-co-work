@@ -53,7 +53,7 @@ export function RunResult({ run, output, readOnly = false, onChanged }: { run: R
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>
       {isMatchOutput(out) ? <ReviewScreen run={run} output={out as MatchOutput} readOnly={frozen} onSaved={onChanged} />
         : isPricingOutput(out) ? <PricingResult runId={run.id} output={out as PricingOutput} readOnly={frozen} onSaved={onChanged} />
-        : isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={frozen} onSaved={onChanged} />
+        : isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={frozen} onSaved={onChanged} proposals={run.proposals} />
         : out.lines ? <BoqResult output={out as unknown as BoqOutput} /> : null}
       {facts.length > 0 && (
         <div className="flex flex-col gap-2">

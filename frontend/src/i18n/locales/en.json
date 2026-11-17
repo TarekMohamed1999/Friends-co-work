@@ -10,7 +10,8 @@
     "network": "Cannot reach the server. Check your connection and try again.",
     "forbidden": "You do not have permission to do this.",
     "serverError": "Something went wrong on our side. Please try again.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "close": "Close"
   },
   "auth": {
     "welcome": "Welcome back",
@@ -446,7 +447,13 @@
     "nameOnly": "name only",
     "skippedReuse": "{{count}} lines reuse an existing template and need nothing",
     "confirm": "Create {{count}} templates",
-    "saveToCheck": "Save to have this line checked again."
+    "saveToCheck": "Save to have this line checked again.",
+    "stateCreated": "Created in the ERP: {{name}}",
+    "stateCreating": "Creating in the ERP…",
+    "stateFailed": "Not created. The ERP said: {{message}}",
+    "stateWaiting": "Waiting to be created",
+    "pushing": "Creating {{count}} template(s) in the ERP. This can take a few seconds…",
+    "pushingShort": "Creating…"
   },
   "breakdown": {
     "searchItem": "Search an ERP item by code or name",

@@ -415,3 +415,8 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 
 - **Found on a real 14-page scanned BOQ (run 01a1ea8c):** pages 11 and 12 print each item, a "which total in m3" row and an "only ... (amount in words)" row that holds the unit and figure. The model filed the figure under `total`, so items 6-10 had no quantity and were dropped as notes: only page 10's five lines showed, with no warning. Pages 1-5, 7-9, 13, 14 and page 6 hold no items (conditions, notes), so "not read" was right for them.
 - **Fix:** `scan_reader._attach_amount_rows` gives a line with no quantity the first quantity found below it (a `total` or `note` row, before the next line or section), and flags the line ("the quantity was on the amount row below the item: check it"). The page prompt now says the figure belongs on the item's row. Test: `test_pdf_tables.py` (real rows). Re-run the BOQ to see all ten lines.
+
+### Push feedback (Nov 17, 2026)
+
+- **Found on run 01a1ea98 (item 3.2):** the push ran and the ERP refused it ("Item اعمال حفر is in Item Group 'ردم واحلال', not 'Labor' - Labor lines must use an item from the 'Labor' Item Group"); the proposal was `failed` on the server, but the page showed only a small outcome note below a long list, and the dialog said only "wait" while it ran.
+- **Built:** each proposed template shows what the ERP did (waiting, creating, created with its name, or not created with the ERP's reason), read from the run's proposals so it survives a reload; the Push dialog shows a progress line while it runs and stays open with the ERP's reason if the ERP refuses. Run it again after fixing the line (a failed proposal is retried).

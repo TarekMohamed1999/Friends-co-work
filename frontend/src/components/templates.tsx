@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CircleAlert, TriangleAlert, Upload } from 'lucide-react'
+import { Check, CircleAlert, Loader2, TriangleAlert, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, V1 } from '@/api/client'
-import type { PushPlan, PushResult, TitleLine, TitleOutput } from '@/api/types'
+import type { PushPlan, PushResult, RunProposal, TitleLine, TitleOutput } from '@/api/types'
 import { BreakdownEditor } from '@/components/breakdown'
 import { ErrorNote } from '@/components/states'
 import { Button } from '@/components/ui/button'
@@ -26,10 +26,30 @@ export function useTitleEdits(lines: TitleLine[]) {
   return { edits, merged, edit, dirty: Object.keys(edits).length > 0, changedContent, clear: () => setEdits({}) }
 }
 
+/** What the ERP did with each pushed template, from the run's proposals (kept on the server, so it is still there after a reload):
+ * the newest proposal of a line wins; replaced ones are ignored. */
+export function pushStates(proposals: RunProposal[] | undefined): Record<string, RunProposal> {
+  const out: Record<string, RunProposal> = {}
+  for (const p of proposals ?? []) {
+    const key = (p.preview as { key?: string } | null)?.key
+    if (key && p.status !== 'superseded') out[key] = p
+  }
+  return out
+}
+
+export function PushState({ p }: { p: RunProposal }) {
+  const { t } = useTranslation()
+  if (p.status === 'executed') return <span role="status" className="flex items-center gap-1.5 text-xs font-medium text-success"><Check className="size-3.5" aria-hidden />{t('templates.stateCreated', { name: p.result_name ?? '' })}</span>
+  if (p.status === 'executing') return <span role="status" className="flex items-center gap-1.5 text-xs font-medium"><Loader2 className="size-3.5 animate-spin" aria-hidden />{t('templates.stateCreating')}</span>
+  if (p.status === 'failed') return <span role="alert" className="flex items-start gap-1.5 rounded-lg bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span dir="auto">{t('templates.stateFailed', { message: p.erp_error ?? '' })}</span></span>
+  if (p.status === 'pending') return <span role="status" className="text-xs text-muted-foreground">{t('templates.stateWaiting')}</span>
+  return null
+}
+
 /** The proposed templates: editable title and breakdown, per-line approval, Push per line (M-33, M-35, M-52). */
-export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, onPush, onApproveClean }: {
+export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, onPush, onApproveClean, pushes }: {
   lines: TitleLine[]; readOnly: boolean; locked: boolean; changedContent: (no: string) => boolean
-  onEdit: (no: string, patch: Partial<TitleLine>) => void; onPush: (t: Target) => void; onApproveClean?: () => void
+  onEdit: (no: string, patch: Partial<TitleLine>) => void; onPush: (t: Target) => void; onApproveClean?: () => void; pushes?: Record<string, RunProposal>
 }) {
   const { t } = useTranslation()
   const approvedCount = lines.filter((l) => l.approved).length
@@ -65,6 +85,7 @@ export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, on
                   <Button type="button" variant="outline" className="h-10" disabled={locked || l.blocked || dirtyLine} onClick={() => onPush({ numbers: [l.boq_item_no], approved: false })}>{t('templates.push')}</Button>
                 )}
               </div>
+              {pushes?.[l.boq_item_no] && <PushState p={pushes[l.boq_item_no]} />}
               {l.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
               {l.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
               {dirtyLine && <span className="block text-xs text-muted-foreground">{t('templates.saveToCheck')}</span>}
@@ -78,7 +99,7 @@ export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, on
 }
 
 /** T3's own result: the table plus its own Save and the Push dialogs. */
-export function TitleResult({ runId, output, readOnly, onSaved }: { runId: string; output: TitleOutput; readOnly: boolean; onSaved?: () => void }) {
+export function TitleResult({ runId, output, readOnly, onSaved, proposals }: { runId: string; output: TitleOutput; readOnly: boolean; onSaved?: () => void; proposals?: RunProposal[] }) {
   const { t } = useTranslation()
   const { merged, edit, dirty, changedContent, clear } = useTitleEdits(output.lines)
   const [target, setTarget] = useState<Target | null>(null)
@@ -100,10 +121,10 @@ export function TitleResult({ runId, output, readOnly, onSaved }: { runId: strin
         </div>
       )}
       {error && <ErrorNote message={error} />}
-      <TitleTable lines={merged} readOnly={readOnly} locked={dirty} changedContent={changedContent} onEdit={edit} onPush={setTarget} onApproveClean={approveClean} />
+      <TitleTable lines={merged} readOnly={readOnly} locked={dirty} changedContent={changedContent} onEdit={edit} onPush={setTarget} onApproveClean={approveClean} pushes={pushStates(proposals)} />
       {merged.length > 0 && merged.every((l) => l.blocked || l.decision === 'reuse') && <p className="text-sm text-muted-foreground">{t('templates.noneReady')}</p>}
       {result && <PushOutcome result={result} />}
-      {target && <PushDialog runId={runId} target={target} onClose={() => setTarget(null)} onDone={(r) => { setResult(r); setTarget(null); onSaved?.() }} />}
+      {target && <PushDialog runId={runId} target={target} onChanged={onSaved} onClose={() => setTarget(null)} onDone={(r) => { setResult(r); setTarget(null); onSaved?.() }} />}
     </div>
   )
 }
@@ -130,14 +151,15 @@ export function PushOutcome({ result }: { result: PushResult }) {
 }
 
 /** The confirmation (M-36): exactly what will be created, then Confirm. Confirming is the approval. */
-export function PushDialog({ runId, target, onClose, onDone }: { runId: string; target: Target; onClose: () => void; onDone: (r: PushResult) => void }) {
+export function PushDialog({ runId, target, onClose, onDone, onChanged }: { runId: string; target: Target; onClose: () => void; onDone: (r: PushResult) => void; onChanged?: () => void }) {
   const { t } = useTranslation()
   const [error, setError] = useState('')
+  const [failed, setFailed] = useState<PushResult | null>(null)
   const body = { numbers: target.numbers, approved: target.approved }
   const plan = useQuery({ queryKey: ['push', runId, body], queryFn: () => api.post<PushPlan>(`${V1}/runs/${runId}/push/preview`, body), retry: false })
   const push = useMutation({
     mutationFn: () => api.post<PushResult>(`${V1}/runs/${runId}/push`, { ...body, confirmed: true }),
-    onSuccess: onDone,
+    onSuccess: (r) => { if (r.failed) { setFailed(r); onChanged?.() } else onDone(r) },  // a refusal by the ERP stays on screen, in the dialog
     onError: (e) => setError(messageOf(e, t)),
   })
   const p = plan.data
@@ -170,10 +192,12 @@ export function PushDialog({ runId, target, onClose, onDone }: { runId: string; 
             {p.skipped.length > 0 && <p className="text-muted-foreground">{t('templates.skippedReuse', { count: p.skipped.length })}</p>}
           </div>
         )}
+        {push.isPending && <p role="status" className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm font-medium"><Loader2 className="size-4 animate-spin" aria-hidden />{t('templates.pushing', { count: p?.create.length ?? 0 })}</p>}
         {error && <ErrorNote message={error} />}
+        {failed?.failed && <PushOutcome result={failed} />}
         <DialogFooter>
-          <Button type="button" variant="outline" className="h-11" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="button" className="h-11" disabled={!p || blocked || p.create.length === 0 || push.isPending} onClick={() => push.mutate()}>{push.isPending ? t('common.wait') : t('templates.confirm', { count: p?.create.length ?? 0 })}</Button>
+          <Button type="button" variant="outline" className="h-11" onClick={failed ? () => onDone(failed) : onClose}>{failed ? t('common.close') : t('common.cancel')}</Button>
+          {!failed && <Button type="button" className="h-11" disabled={!p || blocked || p.create.length === 0 || push.isPending} onClick={() => push.mutate()}>{push.isPending ? t('templates.pushingShort') : t('templates.confirm', { count: p?.create.length ?? 0 })}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

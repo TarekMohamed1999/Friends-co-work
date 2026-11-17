@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { api, V1 } from '@/api/client'
 import type { AddPlan, AddResult, MatchLine, MatchOutput, PushResult, RunSnapshot } from '@/api/types'
 import { ErrorNote } from '@/components/states'
-import { PushDialog, PushOutcome, TitleTable, useTitleEdits, Warnings, type Target } from '@/components/templates'
+import { PushDialog, PushOutcome, pushStates, TitleTable, useTitleEdits, Warnings, type Target } from '@/components/templates'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -120,12 +120,12 @@ export function ReviewScreen({ run, output, readOnly, onSaved }: { run: RunSnaps
       {tpl.merged.length > 0 && (
         <section aria-label={t('review.proposed')} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('review.proposed')} ({tpl.merged.length})</h3>
-          <TitleTable lines={tpl.merged} readOnly={readOnly} locked={dirty} changedContent={tpl.changedContent} onEdit={tpl.edit} onPush={setTarget} />
+          <TitleTable lines={tpl.merged} readOnly={readOnly} locked={dirty} changedContent={tpl.changedContent} onEdit={tpl.edit} onPush={setTarget} pushes={pushStates(run.proposals)} />
         </section>
       )}
       {pushed && <PushOutcome result={pushed} />}
       {added && <AddOutcome result={added} />}
-      {target && <PushDialog runId={run.id} target={target} onClose={() => setTarget(null)} onDone={(r) => { setPushed(r); setTarget(null); onSaved?.() }} />}
+      {target && <PushDialog runId={run.id} target={target} onChanged={onSaved} onClose={() => setTarget(null)} onDone={(r) => { setPushed(r); setTarget(null); onSaved?.() }} />}
       {adding && <AddDialog runId={run.id} onClose={() => setAdding(false)} onDone={(r) => { setAdded(r); setAdding(false); onSaved?.() }} />}
     </div>
   )
