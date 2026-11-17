@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import registry
 from app.agents.context import AgentContext
-from app.agents.tools import update_plan
+from app.agents.tools import ask_user, update_plan
 from app.core import db as cwdb
 from app.core.config import get_config
 from app.core.redis import redis
@@ -31,7 +31,7 @@ from app.llm import context as llm_context
 from app.llm.client import build_model
 from app.llm.context import BudgetExceeded, CallContext, NoCallContext
 from app.llm.transport import ZdrNotAttested
-from app.models import Agent, ModelConnection, ProposedAction, Run, RunFile, User
+from app.models import Agent, ModelConnection, ProposedAction, Run, RunFile, RunQuestion, RunStep, User
 from app.services import audit, authz, intake, run_events, sessions
 from app.services import settings as settings_svc
 
@@ -139,13 +139,21 @@ async def create(db: AsyncSession, user: User, agent: Agent, fields: dict, uploa
 
 
 async def execute(run_id: uuid.UUID, enc_token: bytes) -> None:
-    structlog.contextvars.clear_contextvars()
-    structlog.contextvars.bind_contextvars(run_id=str(run_id))
-    maker = cwdb.session_maker()
-    async with maker() as db:
+    """Run a queued run from the start."""
+    await _drive(run_id, enc_token, resume=False)
+
+
+async def resume(run_id: uuid.UUID, enc_token: bytes) -> None:
+    """Continue a run that waited for the user's answer (D18): the saved input list plus the answer."""
+    await _drive(run_id, enc_token, resume=True)
+
+
+async def _prepare(run_id: uuid.UUID, resume: bool) -> dict | None:
+    """Load the run, mark it running and take a snapshot of everything the loop needs. None when the run is not ours to start."""
+    async with cwdb.session_maker()() as db:
         run = await db.get(Run, run_id)
-        if run is None or run.status != "queued":
-            return
+        if run is None or run.status != "queued" or (resume and not run.state):
+            return None
         agent, user = await db.get(Agent, run.agent_id), await db.get(User, run.user_id)
         defn = registry.get(agent.slug)
         conn = await db.get(ModelConnection, agent.connection_id) if agent.connection_id else None
@@ -153,59 +161,117 @@ async def execute(run_id: uuid.UUID, enc_token: bytes) -> None:
         fields = dict(run.input_fields or {})
         can_approve = await authz.can(db, user, agent, "approve")
         values = await settings_svc.get_all(db)
-        run.status, run.started_at = "running", datetime.now(timezone.utc)
+        answer = None
+        if resume:
+            q = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == run.id, RunQuestion.status == "answered")
+                                  .order_by(RunQuestion.seq.desc()).limit(1))).scalar_one_or_none()
+            answer = {"question": q.question, "answer": q.answer} if q else None
+        state = run.state if resume else None
+        step_seq = (await db.execute(select(func.max(RunStep.seq)).where(RunStep.run_id == run.id))).scalar_one() or 0  # a resumed run goes on counting
+        run.status = "running"
+        run.started_at = run.started_at or datetime.now(timezone.utc)
         run.prompt_version, run.code_version, run.connection_id, run.model_id = agent.prompt_version, agent.code_version, agent.connection_id, agent.model_id
         await db.commit()
-        snap = dict(agent_id=agent.id, department_id=agent.department_id, user_id=user.id, language=user.language, cap=agent.run_cost_cap_usd,
+        return dict(step_seq=step_seq, defn=defn, conn=conn, files=files, fields=fields, can_approve=can_approve, values=values, state=state, answer=answer,
+                    agent_id=agent.id, department_id=agent.department_id, user_id=user.id, language=user.language, cap=agent.run_cost_cap_usd,
                     timeout=agent.timeout_s * agent.max_turns, max_turns=agent.max_turns, model_id=agent.model_id,
                     temperature=agent.temperature, max_tokens=agent.max_output_tokens, agent_timeout=agent.timeout_s)
-    await run_events.publish(run_id, "run.started")
 
-    actx = AgentContext(run_id=run_id, agent_id=snap["agent_id"], user_id=snap["user_id"], department_id=snap["department_id"],
-                        language=snap["language"], can_approve=can_approve, erp=None)
-    t0, status, err_type, err_msg = time.monotonic(), "completed", None, None
-    output: dict | None = None
+
+async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: AgentContext):
+    """Everything from the ERP session to the validated output. Returns the SDK result (a paused run has a pending question on `actx`)."""
+    defn, conn = p["defn"], p["conn"]
+    if defn is None or conn is None or not p["model_id"]:
+        raise RuntimeError("agent is not configured")
+    values = p["values"]
+    session = await sessions.get(decrypt(enc_token), int(values["session.idle_hours"]) * 3600)
+    if session is None:
+        raise ErpError("SessionExpired", "Your ERP session expired", 401)
+    actx.erp = ErpGateway(session.sid, Caller.AGENT_TOOL, read_methods=defn.erp_read_methods, write_methods=defn.erp_write_methods)
+
+    parts: list[dict] = []
+    async with actx.step("file_read", "Reading the uploaded file"):
+        for f in p["files"]:
+            prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))
+            actx.prepared.append(prepared)
+            parts.extend(intake.to_content(prepared, f.filename or "document"))
+            f.pages = prepared.pages
+    maker = cwdb.session_maker()
+    async with maker() as db:
+        for f in p["files"]:
+            await db.merge(f)
+        await db.commit()
+
+    model = build_model(conn, p["model_id"], p["agent_timeout"])
+    can_ask = bool(getattr(defn, "can_ask", False))
+    sdk_agent = SdkAgent(
+        name=defn.slug, instructions=defn.full_instructions(actx), model=model, output_type=defn.output_schema,
+        tools=[update_plan, *([ask_user] if can_ask else []), *defn.read_tools, *(defn.write_tools if p["can_approve"] else [])],
+        model_settings=ModelSettings(temperature=float(p["temperature"]) if p["temperature"] is not None else None, max_tokens=p["max_tokens"]),
+        **({"tool_use_behavior": {"stop_at_tool_names": ["ask_user"]}} if can_ask else {}),
+    )
+    call_ctx = CallContext(run_id=run_id, agent_id=p["agent_id"], user_id=p["user_id"], department_id=p["department_id"],
+                           connection_id=conn.id, run_cost_cap_usd=p["cap"])
+    token = llm_context.set_context(call_ctx)
     try:
-        if defn is None or conn is None or not snap["model_id"]:
-            raise RuntimeError("agent is not configured")
-        session = await sessions.get(decrypt(enc_token), int(values["session.idle_hours"]) * 3600)
-        if session is None:
-            raise ErpError("SessionExpired", "Your ERP session expired", 401)
-        actx.erp = ErpGateway(session.sid, Caller.AGENT_TOOL, read_methods=defn.erp_read_methods, write_methods=defn.erp_write_methods)
-
-        parts: list[dict] = []
-        async with actx.step("file_read", "Reading the uploaded file"):
-            for f in files:
-                prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))
-                actx.prepared.append(prepared)
-                parts.extend(intake.to_content(prepared, f.filename or "document"))
-                f.pages = prepared.pages
-        async with maker() as db:
-            for f in files:
-                await db.merge(f)
-            await db.commit()
-
-        model = build_model(conn, snap["model_id"], snap["agent_timeout"])
-        sdk_agent = SdkAgent(
-            name=defn.slug, instructions=defn.full_instructions(actx), model=model, output_type=defn.output_schema,
-            tools=[update_plan, *defn.read_tools, *(defn.write_tools if can_approve else [])],
-            model_settings=ModelSettings(temperature=float(snap["temperature"]) if snap["temperature"] is not None else None,
-                                         max_tokens=snap["max_tokens"]),
-        )
-        call_ctx = CallContext(run_id=run_id, agent_id=snap["agent_id"], user_id=snap["user_id"], department_id=snap["department_id"],
-                               connection_id=conn.id, run_cost_cap_usd=snap["cap"])
-        token = llm_context.set_context(call_ctx)
+        if p["state"] is not None:  # resuming: the saved input list (it already holds the files) plus the user's answer
+            a = p["answer"] or {"question": "", "answer": ""}
+            messages = list(p["state"]) + [{"role": "user", "content": f'My answer to your question "{a["question"]}": {a["answer"]}'}]
+        else:
+            messages = defn.user_message(p["fields"], parts)
         try:
-            messages = defn.user_message(fields, parts)
-            try:
-                result = await asyncio.wait_for(Runner.run(sdk_agent, messages, context=actx, max_turns=snap["max_turns"], hooks=Hooks()), snap["timeout"])
-            except (ModelBehaviorError, ValidationError):  # one repair retry (doc 03 C11)
-                messages = messages + [{"role": "user", "content": "Your last answer did not match the required format. Answer again in exactly that format."}]
-                result = await asyncio.wait_for(Runner.run(sdk_agent, messages, context=actx, max_turns=snap["max_turns"], hooks=Hooks()), snap["timeout"])
-        finally:
-            llm_context.reset_context(token)
-        async with actx.step("evidence_check", "Checking the evidence"):
-            output = defn.postprocess(result.final_output.model_dump(), actx.prepared)
+            result = await asyncio.wait_for(Runner.run(sdk_agent, messages, context=actx, max_turns=p["max_turns"], hooks=Hooks()), p["timeout"])
+        except (ModelBehaviorError, ValidationError):  # one repair retry (doc 03 C11)
+            messages = messages + [{"role": "user", "content": "Your last answer did not match the required format. Answer again in exactly that format."}]
+            result = await asyncio.wait_for(Runner.run(sdk_agent, messages, context=actx, max_turns=p["max_turns"], hooks=Hooks()), p["timeout"])
+    finally:
+        llm_context.reset_context(token)
+    if actx.pending_question is not None:  # stopped at ask_user: the output is not an answer yet
+        return result
+    async with actx.step("evidence_check", "Checking the evidence"):
+        actx.output = defn.postprocess(result.final_output.model_dump(), actx.prepared)
+    return result
+
+
+async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, err_type, err_msg, t0: float) -> None:
+    maker = cwdb.session_maker()
+    async with maker() as db:
+        run = await db.get(Run, run_id)
+        elapsed = int((time.monotonic() - t0) * 1000)
+        if status == "completed" and actx.pending_question is not None and result is not None:
+            # waiting for the user: save the input list so the run can continue after the answer
+            run.status, run.state = "awaiting_input", result.to_input_list()
+            run.latency_ms = (run.latency_ms or 0) + elapsed
+            await db.commit()
+            await run_events.publish(run_id, "run.waiting")
+            return
+        if status == "completed":
+            pending = (await db.execute(select(func.count()).select_from(ProposedAction)
+                                        .where(ProposedAction.run_id == run_id, ProposedAction.status == "pending"))).scalar_one()
+            status = "awaiting_approval" if pending else "completed"
+            run.output = actx.output
+            run.summary = (actx.output or {}).get("answer", "")[:300]
+            run.state = None
+        run.status, run.error_type, run.error_message = status, err_type, err_msg
+        run.finished_at, run.latency_ms = datetime.now(timezone.utc), (run.latency_ms or 0) + elapsed
+        if status == "blocked":
+            audit.record(db, "budget_block", run.user_id, "run", run_id, after={"reason": err_msg})
+        await db.commit()
+    await run_events.publish(run_id, "run.finished")
+
+
+async def _drive(run_id: uuid.UUID, enc_token: bytes, resume: bool) -> None:
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(run_id=str(run_id))
+    p = await _prepare(run_id, resume)
+    if p is None:
+        return
+    await run_events.publish(run_id, "run.started")
+    actx = AgentContext(run_id=run_id, agent_id=p["agent_id"], user_id=p["user_id"], department_id=p["department_id"],
+                        language=p["language"], can_approve=p["can_approve"], erp=None, seq=p["step_seq"])
+    t0, status, err_type, err_msg, result = time.monotonic(), "completed", None, None, None
+    try:
+        result = await _run_model_loop(run_id, enc_token, p, actx)
     except BaseException as e:  # noqa: BLE001 - every failure ends in a plain message
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
@@ -214,18 +280,4 @@ async def execute(run_id: uuid.UUID, enc_token: bytes) -> None:
             log.exception("run %s failed", run_id)
         else:
             log.info("run %s ended: %s", run_id, err_type)
-
-    async with maker() as db:
-        run = await db.get(Run, run_id)
-        if status == "completed":
-            pending = (await db.execute(select(func.count()).select_from(ProposedAction)
-                                        .where(ProposedAction.run_id == run_id, ProposedAction.status == "pending"))).scalar_one()
-            status = "awaiting_approval" if pending else "completed"
-            run.output = output
-            run.summary = (output or {}).get("answer", "")[:300]
-        run.status, run.error_type, run.error_message = status, err_type, err_msg
-        run.finished_at, run.latency_ms = datetime.now(timezone.utc), int((time.monotonic() - t0) * 1000)
-        if status == "blocked":
-            audit.record(db, "budget_block", run.user_id, "run", run_id, after={"reason": err_msg})
-        await db.commit()
-    await run_events.publish(run_id, "run.finished")
+    await _finish(run_id, actx, result, status, err_type, err_msg, t0)

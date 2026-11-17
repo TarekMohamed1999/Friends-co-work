@@ -21,6 +21,11 @@ async def startup(ctx):
     cwlog.setup()
 
 
+async def resume_run(ctx, run_id: str, enc_token: bytes):
+    from app.services import runs
+    await runs.resume(uuid.UUID(run_id), enc_token)
+
+
 async def shutdown(ctx):
     await dispose()
 
@@ -32,6 +37,7 @@ async def heartbeat(ctx):
 async def reap_runs(ctx):
     from app.services import maintenance
     await maintenance.reap_stuck_runs()
+    await maintenance.expire_open_questions()
 
 
 async def expire_proposals(ctx):
@@ -49,7 +55,7 @@ async def purge_old_data(ctx):
 
 
 class WorkerSettings:
-    functions = [execute_run]
+    functions = [execute_run, resume_run]
     on_startup = startup
     on_shutdown = shutdown
     job_timeout = 3600

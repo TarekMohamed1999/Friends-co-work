@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import redis
-from app.models import ProposedAction, Run, RunPlanItem, RunStep
+from app.models import ProposedAction, Run, RunPlanItem, RunQuestion, RunStep
 
 TERMINAL = {"completed", "failed", "cancelled", "blocked", "awaiting_approval", "superseded"}
 
@@ -28,7 +28,11 @@ async def snapshot(db: AsyncSession, run: Run) -> dict:
     steps = (await db.execute(select(RunStep).where(RunStep.run_id == run.id).order_by(RunStep.seq))).scalars().all()
     plan = (await db.execute(select(RunPlanItem).where(RunPlanItem.run_id == run.id).order_by(RunPlanItem.seq))).scalars().all()
     props = (await db.execute(select(ProposedAction).where(ProposedAction.run_id == run.id).order_by(ProposedAction.created_at))).scalars().all()
+    questions = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == run.id).order_by(RunQuestion.seq))).scalars().all()
+    qs = [{"id": str(q.id), "seq": q.seq, "question": q.question, "options": q.options or [], "allow_free_text": q.allow_free_text,
+           "status": q.status, "answer": q.answer, "expires_at": iso(q.expires_at)} for q in questions]
     return {
+        "question": next((q for q in qs if q["status"] == "open"), None), "questions": qs,
         "id": str(run.id), "status": run.status, "summary": run.summary, "output": run.output,
         "error": {"type": run.error_type, "message": run.error_message} if run.error_type else None,
         "cost_usd": float(run.cost_usd), "model_id": run.model_id, "started_at": iso(run.started_at), "finished_at": iso(run.finished_at),

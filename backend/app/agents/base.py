@@ -18,6 +18,7 @@ class AgentDefinition:
     slug: ClassVar[str]
     department: ClassVar[str]
     kind: ClassVar[str] = "agent"
+    can_ask: ClassVar[bool] = False  # gets the ask_user tool: the run may pause for an answer (FR-AGT-11)
     names: ClassVar[dict[str, str]]
     descriptions: ClassVar[dict[str, str]] = {"en": "", "ar": ""}
     required_capabilities: ClassVar[list[str]] = []

@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import LlmCall, Message, ProposedAction, Run, RunFile, RunPlanItem, ToolCall, UsageDaily
+from app.models import LlmCall, Message, ProposedAction, Run, RunFile, RunMessage, RunOutput, RunPlanItem, RunQuestion, ToolCall, UsageDaily
 from app.services import audit
 from app.services import settings as settings_svc
 
@@ -37,6 +37,11 @@ async def purge(db: AsyncSession, now: datetime | None = None) -> dict:
     counts["plan_items"] = await _count(db, update(RunPlanItem).where(RunPlanItem.run_id.in_(old_runs), RunPlanItem.title != "").values(title="", note=None))
     counts["proposals"] = await _count(db, update(ProposedAction).where(ProposedAction.run_id.in_(old_runs), ProposedAction.payload.is_not(None)).values(payload=None))
     counts["messages"] = await _count(db, update(Message).where(Message.run_id.in_(old_runs), Message.content.is_not(None)).values(content=None))
+
+    counts["questions"] = await _count(db, update(RunQuestion).where(RunQuestion.run_id.in_(old_runs), RunQuestion.question != "")
+                                       .values(question="", options=None, answer=None))
+    counts["run_messages"] = await _count(db, update(RunMessage).where(RunMessage.run_id.in_(old_runs), RunMessage.content.is_not(None)).values(content=None))
+    counts["run_outputs"] = await _count(db, update(RunOutput).where(RunOutput.run_id.in_(old_runs), RunOutput.output.is_not(None)).values(output=None))
 
     files = (await db.execute(select(RunFile).where(RunFile.run_id.in_(old_runs), RunFile.purged_at.is_(None)))).scalars().all()
     folders = set()

@@ -6,8 +6,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.core import db as cwdb
-from app.models import Agent, Run
+from app.models import Agent, Run, RunQuestion
 from app.services import audit, run_events
+from app.services import settings as settings_svc
 
 log = logging.getLogger("cw.maintenance")
 REAP_MARGIN_S = 600  # a run may use its whole time budget (timeout x turns) plus this, then it is considered orphaned
@@ -34,3 +35,27 @@ async def reap_stuck_runs(now: datetime | None = None) -> list:
     if reaped:
         log.warning("reaped %d orphaned runs", len(reaped))
     return reaped
+
+
+async def expire_open_questions(now: datetime | None = None) -> list:
+    """A run waiting for an answer past its question's expiry fails with a plain message (M-16, `question.expiry_hours`)."""
+    now = now or datetime.now(timezone.utc)
+    expired = []
+    async with cwdb.session_maker()() as db:
+        hours = int(await settings_svc.get(db, "question.expiry_hours"))
+        rows = (await db.execute(select(RunQuestion, Run).join(Run, Run.id == RunQuestion.run_id)
+                                 .where(RunQuestion.status == "open", RunQuestion.expires_at <= now))).all()
+        for q, run in rows:
+            q.status = "expired"
+            if run.status == "awaiting_input":
+                run.status, run.error_type = "failed", "question_expired"
+                run.error_message = f"No answer within {hours} hours. Run the agent again"
+                run.finished_at, run.state = now, None
+                audit.record(db, "question_expired", None, "run", run.id, after={"seq": q.seq})
+                expired.append(run.id)
+        await db.commit()
+    for run_id in expired:
+        await run_events.publish(run_id, "run.finished")
+    if expired:
+        log.info("expired %d unanswered questions", len(expired))
+    return expired

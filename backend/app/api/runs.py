@@ -1,11 +1,12 @@
 import asyncio
 import json
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import registry
@@ -16,8 +17,8 @@ from app.core.config import get_config
 from app.core.db import get_db
 from app.core.redis import redis
 from app.core.security import encrypt
-from app.models import Agent, Feedback, LlmCall, Run, RunFile, ToolCall, User
-from app.services import intake, run_events, runs
+from app.models import Agent, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
+from app.services import audit, intake, run_events, runs
 
 router = APIRouter(prefix="/api/v1")
 MAX_TEXT = 4000
@@ -135,6 +136,47 @@ async def events(run_id: str, request: Request, user: User = Depends(current_use
             await pubsub.aclose()
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class AnswerBody(BaseModel):
+    option: str | None = Field(None, max_length=200)  # the `value` of one of the question's options
+    text: str | None = Field(None, max_length=2000)  # free text, when the question allows it
+
+
+@router.post("/runs/{run_id}/answer", status_code=202)
+async def answer(run_id: str, body: AnswerBody, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Answer the open question of a run that is waiting (FR-AGT-11). Only the run's owner; the run then continues."""
+    run = await _run_for(db, user, run_id)
+    if run.user_id != user.id:
+        raise err(404, "NotFound", "Run not found")  # an administrator may read a run but not answer for its owner
+    q = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == run.id, RunQuestion.status == "open")
+                          .order_by(RunQuestion.seq.desc()).limit(1))).scalar_one_or_none()
+    if run.status != "awaiting_input" or q is None:
+        raise err(409, "NoOpenQuestion", "This run is not waiting for an answer")
+    if q.expires_at <= datetime.now(timezone.utc):
+        raise err(409, "QuestionExpired", "This question expired. Run the agent again")
+    chosen = None
+    if body.option is not None:
+        chosen = next((o for o in (q.options or []) if o["value"] == body.option), None)
+        if chosen is None:
+            raise err(422, "ValidationError", "That is not one of the options")
+        text = chosen["label"] if chosen["label"] == chosen["value"] else f'{chosen["label"]} ({chosen["value"]})'
+    elif body.text and body.text.strip() and q.allow_free_text:
+        text = body.text.strip()
+    else:
+        raise err(422, "ValidationError", "Choose an option" + (" or write an answer" if q.allow_free_text else ""))
+    claimed = (await db.execute(update(RunQuestion).where(RunQuestion.id == q.id, RunQuestion.status == "open")  # two clicks: one wins
+                                .values(status="answered", answer=text, answered_at=datetime.now(timezone.utc)).returning(RunQuestion.id))).first()
+    if claimed is None:
+        raise err(409, "NoOpenQuestion", "This question was already answered")
+    run.status = "queued"
+    db.add(RunMessage(run_id=run.id, role="user", kind="answer", content=text))
+    audit.record(db, "question_answered", user.id, "run", run.id, after={"seq": q.seq})
+    token = request.cookies.get(get_config().session_cookie, "")
+    await db.commit()
+    await queue.enqueue("resume_run", str(run.id), encrypt(token))
+    await run_events.publish(run.id, "question.answered")
+    return {"id": str(run.id), "status": "queued"}
 
 
 @router.post("/runs/{run_id}/cancel")

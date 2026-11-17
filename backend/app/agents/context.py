@@ -6,12 +6,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.core import db as cwdb
 from app.erp.gateway import ErpGateway
-from app.models import ProposedAction, RunPlanItem, RunStep, ToolCall
-from app.services import run_events
+from app.models import ProposedAction, RunMessage, RunPlanItem, RunQuestion, RunStep, ToolCall
+from app.services import audit, run_events
 from app.services import settings as settings_svc
 
 
@@ -30,6 +30,8 @@ class AgentContext:
     erp: ErpGateway | None
     seq: int = 0
     prepared: list = field(default_factory=list)  # PreparedInput list, kept for the evidence check
+    pending_question: int | None = None  # seq of the question this turn stopped at (D18)
+    output: dict | None = None  # the validated, post-processed output of this turn
 
     # ---- named steps ------------------------------------------------------
     async def start_step(self, kind: str, label: str) -> int:
@@ -88,6 +90,23 @@ class AgentContext:
             pid = str(p.id)
         await run_events.publish(self.run_id, "proposal.created")
         return pid
+
+    async def ask(self, question: str, options: list[dict], allow_free_text: bool) -> bool:
+        """Store a question for the user and mark this turn as waiting (FR-AGT-11). False if a question is already pending this turn."""
+        if self.pending_question is not None:
+            return False
+        async with cwdb.session_maker()() as db:
+            hours = int(await settings_svc.get(db, "question.expiry_hours"))
+            last = (await db.execute(select(func.max(RunQuestion.seq)).where(RunQuestion.run_id == self.run_id))).scalar_one()
+            seq = (last or 0) + 1
+            db.add(RunQuestion(run_id=self.run_id, seq=seq, question=question, options=options, allow_free_text=allow_free_text,
+                               status="open", expires_at=_now() + timedelta(hours=hours)))
+            db.add(RunMessage(run_id=self.run_id, role="agent", kind="question", content=question))
+            audit.record(db, "question_asked", self.user_id, "run", self.run_id, after={"seq": seq})
+            await db.commit()
+        self.pending_question = seq
+        await run_events.publish(self.run_id, "question.asked")
+        return True
 
     async def replace_plan(self, items: list[dict]) -> None:
         async with cwdb.session_maker()() as db:

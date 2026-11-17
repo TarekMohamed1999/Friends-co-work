@@ -274,15 +274,54 @@ class ProposedAction(Base, Row):
     preview: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
     base_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(
-        Enum("pending", "executing", "executed", "rejected", "failed", "expired", name="proposal_status"),
+        Enum("pending", "executing", "executed", "rejected", "failed", "expired", "superseded", name="proposal_status"),
         default="pending",
     )
+    # Sprint 2: proposals made by one package (an orchestrator run) execute in order; one may depend on another's result
+    package_run_id: Mapped[uuid.UUID | None] = fk("runs", nullable=True)
+    position: Mapped[int | None] = mapped_column(Integer)
+    depends_on: Mapped[uuid.UUID | None] = fk("proposed_actions", nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(Text)
     result_doctype: Mapped[str | None] = mapped_column(String)
     result_name: Mapped[str | None] = mapped_column(String)
     erp_error: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RunQuestion(Base, Row):
+    """A question the agent asked the user (FR-AGT-11). The run waits as `awaiting_input` until it is answered or expires."""
+    __tablename__ = "run_questions"
+    __table_args__ = (UniqueConstraint("run_id", "seq"), Index("ix_run_questions_run_status", "run_id", "status"))
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    seq: Mapped[int] = mapped_column(Integer)
+    question: Mapped[str] = mapped_column(Text)  # (P)
+    options: Mapped[list | None] = mapped_column(NULLABLE_JSON)  # (P) [{"label", "value"}]
+    allow_free_text: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(Enum("open", "answered", "expired", name="question_status"), default="open")
+    answer: Mapped[str | None] = mapped_column(Text)  # (P)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RunMessage(Base, Row):
+    """Chat on the agent page (FR-AGT-12). Corrections are also copied to `feedback` (FR-AGT-13)."""
+    __tablename__ = "run_messages"
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    role: Mapped[str] = mapped_column(Enum("user", "agent", name="message_role"))
+    kind: Mapped[str] = mapped_column(Enum("message", "correction", "question", "answer", name="message_kind"), default="message")
+    content: Mapped[str | None] = mapped_column(Text)  # (P)
+    output_version: Mapped[int | None] = mapped_column(Integer)
+
+
+class RunOutput(Base, Row):
+    """Every version of a run's output; `runs.output` mirrors the latest (D19)."""
+    __tablename__ = "run_outputs"
+    __table_args__ = (UniqueConstraint("run_id", "version"),)
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    version: Mapped[int] = mapped_column(Integer)
+    output: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
+    reason: Mapped[str] = mapped_column(Enum("first", "correction", "answer", "edit", name="output_reason"), default="first")
 
 
 class Feedback(Base, Row):
