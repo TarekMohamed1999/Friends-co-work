@@ -190,6 +190,66 @@ export interface TitleOutput {
 export const isTitleOutput = (o: unknown): o is TitleOutput =>
   !!o && Array.isArray((o as TitleOutput).lines) && (o as TitleOutput).lines.length > 0 && 'template_name' in (o as TitleOutput).lines[0]
 
+export interface Candidate { template: string; template_name: string; uom: string | null; score: number; reasons: string[] }
+/** One BOQ line and the template T2 matched to it (or none). */
+export interface MatchLine {
+  boq_item_no: string
+  description: string
+  unit: string | null
+  status: 'match' | 'chosen' | 'suggested' | 'check' | 'none'
+  template: string | null
+  template_name: string | null
+  reason: string | null
+  candidates: Candidate[]
+  ambiguous: boolean
+  problems: string[]
+  needs_template: boolean
+  quantity: number | null
+  section: string
+  part: string
+  approved: boolean
+}
+/** What the breakdown engineer (T2) returns: matches, and a proposed template with its breakdown for each line with none. */
+export interface MatchOutput {
+  answer: string
+  lines: MatchLine[]
+  templates: TitleLine[]
+  no_template: string[]
+  material_gaps: string[]
+  warnings: { type: string; message: string }[]
+}
+export const isMatchOutput = (o: unknown): o is MatchOutput =>
+  !!o && Array.isArray((o as MatchOutput).templates) && Array.isArray((o as MatchOutput).lines) && Array.isArray((o as MatchOutput).no_template)
+
+export interface PriceDoc { source: string; doc: string; date: string | null; supplier: string | null; currency: string | null; rate: number; uom: string | null; rate_base: number | null; age_days: number | null; old: boolean; converted_currency: boolean; converted_unit: boolean; unconvertible: boolean }
+export interface ItemPrice {
+  table: string
+  item: string
+  item_label: string
+  uom: string | null
+  lines: string[]
+  docs: PriceDoc[]
+  basis: 'average' | 'last' | 'lowest' | 'manual'
+  rate: number | null
+  rate_docs: string[]
+  flags: string[]
+  similar: { item: string; item_label: string } | null
+  manual: boolean
+}
+export interface PricingOutput { answer: string; items: ItemPrice[]; base_currency: string; fx: Record<string, number>; max_age_days: number; warnings: string[]; written: boolean; note: string }
+export const isPricingOutput = (o: unknown): o is PricingOutput => !!o && Array.isArray((o as PricingOutput).items) && 'base_currency' in (o as object)
+
+export interface ErpItem { name: string; item_name: string | null; item_group: string | null; stock_uom: string | null }
+export interface AddPlan {
+  tender: string
+  modified: string | null
+  status: string | null
+  add: { key: string; template: string; quantity: number; description: string; group: string | null }[]
+  left_out: { key: string; reason: string }[]
+  groups: { key: string; title: string }[]
+}
+export interface AddResult { added: { added?: string[]; skipped?: string[]; missing?: Record<string, string> }; left_out: { key: string; reason: string }[]; tender: string }
+
 export interface RunMessage {
   role: 'user' | 'agent'
   kind: 'message' | 'correction' | 'question' | 'answer'
@@ -212,6 +272,7 @@ export interface RunSnapshot {
   status: RunStatus
   question?: RunQuestion | null // the open question, when the run is waiting for the user
   questions?: RunQuestion[]
+  package?: { total: number; pending: number; executed: number; failed: number; superseded: number } | null
   version?: number | null
   versions?: { version: number; reason: string }[]
   messages?: RunMessage[]

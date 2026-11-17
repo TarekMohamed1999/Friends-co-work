@@ -1,0 +1,108 @@
+import { useMutation } from '@tanstack/react-query'
+import { ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { api, V1 } from '@/api/client'
+import type { ItemPrice, PricingOutput } from '@/api/types'
+import { ErrorNote } from '@/components/states'
+import { Warnings } from '@/components/templates'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { messageOf } from '@/lib/errors'
+
+const BASES: ItemPrice['basis'][] = ['average', 'last', 'lowest', 'manual']
+
+export function pricesCsv(items: ItemPrice[]): string {
+  const q = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  return [['item', 'name', 'unit', 'rate', 'basis', 'documents', 'flags'].map(q).join(','),
+    ...items.map((i) => [i.item, i.item_label, i.uom, i.rate, i.basis, i.rate_docs.join(' '), i.flags.join('; ')].map(q).join(','))].join('\n')
+}
+
+/** T5's result: the rate of each item with the documents behind it. The engineer may switch a line to the last or the lowest price, or type a rate.
+ * Nothing is written to the ERP: the method that writes Tender rates does not exist yet. */
+export function PricingResult({ runId, output, readOnly, onSaved }: { runId: string; output: PricingOutput; readOnly: boolean; onSaved?: () => void }) {
+  const { t } = useTranslation()
+  const [edits, setEdits] = useState<Record<string, Partial<ItemPrice>>>({})
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [error, setError] = useState('')
+  const items = useMemo(() => output.items.map((i) => ({ ...i, ...edits[i.table + i.item] })), [output.items, edits])
+  const set = (i: ItemPrice, patch: Partial<ItemPrice>) => setEdits((e) => ({ ...e, [i.table + i.item]: { ...e[i.table + i.item], ...patch } }))
+  const save = useMutation({
+    mutationFn: () => api.patch(`${V1}/runs/${runId}/output`, { output: { ...output, items } }),
+    onSuccess: () => { setEdits({}); setError(''); onSaved?.() },
+    onError: (e) => setError(messageOf(e, t)),
+  })
+  const dirty = Object.keys(edits).length > 0
+  const download = () => {
+    const url = URL.createObjectURL(new Blob(['﻿' + pricesCsv(items)], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = 'prices.csv'; a.click()
+    URL.revokeObjectURL(url)
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <Warnings items={output.warnings.map((m) => ({ type: 'w', message: m }))} />
+      <p role="status" className="rounded-xl border border-gold/40 bg-gold-soft px-4 py-3 text-sm text-gold-text">{output.note}</p>
+      <p className="text-xs text-muted-foreground">{t('pricing.rules', { days: output.max_age_days, currency: output.base_currency })}
+        {Object.entries(output.fx).map(([c, r]) => ` · ${c} → ${output.base_currency}: ${r}`).join('')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {!readOnly && <Button type="button" variant="outline" className="h-11" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{t('templates.save')}</Button>}
+        <Button type="button" variant="outline" className="h-11 gap-2" onClick={download}><Download className="size-4" aria-hidden />{t('pricing.export')}</Button>
+      </div>
+      {error && <ErrorNote message={error} />}
+      <div className="overflow-x-auto rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('pricing.item')}</TableHead><TableHead>{t('boq.unit')}</TableHead><TableHead>{t('pricing.rate')}</TableHead><TableHead>{t('pricing.basis')}</TableHead><TableHead>{t('pricing.flags')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((i) => {
+              const key = i.table + i.item
+              return (
+                <TableRow key={key} className={i.rate === null ? 'bg-gold-soft/40' : undefined}>
+                  <TableCell className="min-w-56 whitespace-normal">
+                    <span dir="auto" className="font-medium">{i.item_label}</span> <span dir="ltr" className="text-xs text-muted-foreground">{i.item}</span>
+                    {i.similar && <span className="block text-xs text-gold-text">{t('pricing.similar', { item: i.similar.item_label })}</span>}
+                    {i.docs.length > 0 && (
+                      <>
+                        <button type="button" aria-expanded={!!open[key]} className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary" onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
+                          {open[key] ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}{t('pricing.documents', { count: i.docs.length })}
+                        </button>
+                        {open[key] && (
+                          <ul className="mt-1 flex flex-col gap-1 text-xs">
+                            {i.docs.map((d) => (
+                              <li key={d.doc} className={d.old ? 'text-muted-foreground' : undefined}>
+                                <span dir="ltr">{d.source} {d.doc}</span> · {d.supplier ?? '—'} · <span dir="ltr">{d.date}</span> · <span dir="ltr">{d.rate} {d.currency ?? ''}</span>
+                                {d.old && <span className="ms-1 rounded bg-muted px-1">{t('pricing.old')}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </TableCell>
+                  <TableCell dir="ltr" className="text-start whitespace-nowrap">{i.uom ?? '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {i.basis === 'manual' && !readOnly ? (
+                      <Input aria-label={t('pricing.manualRate', { item: i.item_label })} dir="ltr" type="number" min="0" step="any" className="h-9 w-28" value={i.rate ?? ''} onChange={(e) => set(i, { rate: e.target.value === '' ? null : Number(e.target.value) })} />
+                    ) : <span dir="ltr">{i.rate ?? '—'}</span>}
+                  </TableCell>
+                  <TableCell>
+                    <select aria-label={t('pricing.basisOf', { item: i.item_label })} className="h-9 rounded-lg border bg-background px-2 text-sm" disabled={readOnly} value={i.basis} onChange={(e) => set(i, { basis: e.target.value as ItemPrice['basis'] })}>
+                      {BASES.map((b) => <option key={b} value={b}>{t(`pricing.basisName.${b}`)}</option>)}
+                    </select>
+                  </TableCell>
+                  <TableCell className="min-w-40 whitespace-normal text-xs text-gold-text">{i.flags.join(' · ')}</TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  )
+}

@@ -1,9 +1,11 @@
 import { Bot, CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { isTitleOutput, type BoqOutput, type Fact, type RunOutput, type RunSnapshot, type TitleOutput } from '@/api/types'
+import { isMatchOutput, isPricingOutput, isTitleOutput, type BoqOutput, type Fact, type MatchOutput, type PricingOutput, type RunOutput, type RunSnapshot, type TitleOutput } from '@/api/types'
 import { BoqResult } from '@/components/boq'
 import { RunFeedback } from '@/components/RunFeedback'
+import { PricingResult } from '@/components/pricing'
+import { ReviewScreen } from '@/components/review'
 import { TitleResult } from '@/components/templates'
 import { ProposalCard } from '@/components/proposals'
 import { EmptyState, ErrorNote } from '@/components/states'
@@ -42,10 +44,13 @@ export function RunResult({ run, output, readOnly = false, onChanged }: { run: R
   const out = output ?? run.output
   if (!out) return <p className="text-sm text-muted-foreground">{t('run.working')}</p>
   const { answer, facts = [], not_found = [] } = out
+  const frozen = readOnly || run.status === 'queued' || run.status === 'running'
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>
-      {isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={readOnly || run.status === 'queued' || run.status === 'running'} onSaved={onChanged} />
+      {isMatchOutput(out) ? <ReviewScreen run={run} output={out as MatchOutput} readOnly={frozen} onSaved={onChanged} />
+        : isPricingOutput(out) ? <PricingResult runId={run.id} output={out as PricingOutput} readOnly={frozen} onSaved={onChanged} />
+        : isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={frozen} onSaved={onChanged} />
         : out.lines ? <BoqResult output={out as unknown as BoqOutput} /> : null}
       {facts.length > 0 && (
         <div className="flex flex-col gap-2">

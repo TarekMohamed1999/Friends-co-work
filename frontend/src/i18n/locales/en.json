@@ -435,6 +435,80 @@
     "withLines": "{{count}} breakdown lines at rate 0",
     "nameOnly": "name only",
     "skippedReuse": "{{count}} lines reuse an existing template and need nothing",
-    "confirm": "Create {{count}} templates"
+    "confirm": "Create {{count}} templates",
+    "saveToCheck": "Save to have this line checked again."
+  },
+  "breakdown": {
+    "searchItem": "Search an ERP item by code or name",
+    "itemResults": "Matching ERP items",
+    "noItems": "No ERP item matches.",
+    "itemCode": "ERP item code",
+    "checkCode": "Check code",
+    "noSuchItem": "No ERP item has this code. Enter the code of an existing item.",
+    "noItemFound": "no item found in the ERP",
+    "addedByYou": "added by you",
+    "qty": "Quantity per unit",
+    "qtyOf": "Quantity per unit of {{item}}",
+    "remove": "Remove {{item}}",
+    "empty": "No breakdown lines yet.",
+    "add": "Add a line",
+    "partOfNew": "Part of the new line",
+    "pickItem": "Pick an ERP item for the new line",
+    "part": {
+      "material_items": "Materials (and small tools)",
+      "labor_items": "Labour",
+      "subcontract_items": "Subcontract",
+      "equipment_items": "Equipment"
+    }
+  },
+  "review": {
+    "matches": "BOQ lines and their templates",
+    "proposed": "Proposed templates (no template existed)",
+    "onlyFlagged": "Needs attention only",
+    "template": "Template",
+    "proposedBelow": "A new template is proposed below",
+    "change": "Change the template of line {{no}}",
+    "noTemplate": "No template",
+    "gaps": "The ERP has no item for these materials, so they need an item code or the stock department: {{items}}",
+    "package": "Package: {{done}} of {{total}} steps done",
+    "packageFailed": "{{count}} failed",
+    "addAll": "Add all to Tender",
+    "addTitle": "Add the approved lines to a Tender?",
+    "addText": "Confirming is your approval. Lines whose template does not exist yet are left out and listed.",
+    "tenderName": "Tender",
+    "preview": "Show what will be added",
+    "willAdd": "Will be added",
+    "leftOutTitle": "Left out",
+    "confirmAdd": "Add {{count}} lines",
+    "added": "{{count}} lines added to {{tender}}",
+    "alreadyThere": "{{count}} were already on the Tender",
+    "missingTemplates": "Templates not found for: {{items}}",
+    "leftOut": "{{count}} lines were left out",
+    "status": {
+      "match": "clear match",
+      "chosen": "you chose it",
+      "suggested": "suggested by the agent: check",
+      "check": "check",
+      "none": "no template"
+    }
+  },
+  "pricing": {
+    "rules": "Prices from the last {{days}} days, in {{currency}}.",
+    "export": "Export prices (CSV)",
+    "item": "Item",
+    "rate": "Rate",
+    "basis": "Price basis",
+    "flags": "Flags",
+    "similar": "Price of a similar item: {{item}} (check it)",
+    "documents": "{{count}} documents",
+    "old": "old",
+    "manualRate": "Typed rate for {{item}}",
+    "basisOf": "Price basis for {{item}}",
+    "basisName": {
+      "average": "Average",
+      "last": "Last",
+      "lowest": "Lowest",
+      "manual": "Typed by you"
+    }
   }
 }
