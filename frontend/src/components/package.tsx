@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleMinus, CircleSlash } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleMinus, CircleSlash, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -8,8 +8,8 @@ import { RunResult } from '@/components/run'
 import { useRunStream } from '@/hooks/useRunStream'
 import { cn } from '@/lib/utils'
 
-const ICON = { done: CircleCheck, failed: CircleAlert, left_out: CircleMinus, skipped: CircleSlash }
-const TONE = { done: 'text-success', failed: 'text-destructive', left_out: 'text-gold-text', skipped: 'text-muted-foreground' }
+const ICON = { running: Loader2, done: CircleCheck, failed: CircleAlert, left_out: CircleMinus, skipped: CircleSlash }
+const TONE = { running: 'text-gold-text', done: 'text-success', failed: 'text-destructive', left_out: 'text-gold-text', skipped: 'text-muted-foreground' }
 const T2 = 'tender.breakdown_engineer'
 const T5 = 'tender.pricing'
 
@@ -19,13 +19,13 @@ export function PackageView({ output, onChanged }: { output: PackageOutput; onCh
   const { t } = useTranslation()
   const [nonce, setNonce] = useState(0)
   const c = output.counts
-  const stepId = (agent: string) => output.steps.find((s) => s.agent === agent && s.status === 'done')?.run_id ?? null
+  const stepId = (agent: string) => output.steps.find((s) => s.agent === agent && (s.status === 'done' || s.status === 'running'))?.run_id ?? null
   const t2 = useRunStream(stepId(T2), nonce)
   const t5 = useRunStream(stepId(T5), nonce)
   const saved = () => { setNonce((n) => n + 1); onChanged?.() }
   const matchOut = t2?.output && isMatchOutput(t2.output) ? (t2.output as MatchOutput) : null
   const priceOut = t5?.output && isPricingOutput(t5.output) ? (t5.output as PricingOutput) : null
-  const frozen = (r: { status: string } | null) => !r || r.status === 'queued' || r.status === 'running'
+  const frozen = (r: { status: string } | null) => !r || r.status === 'queued' || r.status === 'running' || r.status === 'awaiting_input' // an unfinished run shows what is done so far, read only
   return (
     <div className="flex flex-col gap-5">
       <ol aria-label={t('package.steps')} className="grid gap-3 sm:grid-cols-3">
@@ -33,7 +33,7 @@ export function PackageView({ output, onChanged }: { output: PackageOutput; onCh
           const Icon = ICON[s.status]
           return (
             <li key={s.agent} className="flex flex-col gap-1 rounded-xl border px-4 py-3">
-              <span className={cn('flex items-center gap-2 text-sm font-semibold', TONE[s.status])}><Icon className="size-4" aria-hidden />{s.label}</span>
+              <span className={cn('flex items-center gap-2 text-sm font-semibold', TONE[s.status])}><Icon className={cn('size-4', s.status === 'running' && 'animate-spin')} aria-hidden />{s.label}</span>
               <span className="text-xs text-muted-foreground">{t(`package.status.${s.status}`)}</span>
               {s.message && <span role={s.status === 'failed' ? 'alert' : undefined} className="text-xs" dir="auto">{s.message}</span>}
             </li>

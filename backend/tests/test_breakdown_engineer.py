@@ -191,7 +191,9 @@ def style_model(seen, returns):
         text = json.dumps(json.loads(request.content)["messages"], ensure_ascii=False)
         if "## Breakdown rules" in text:
             seen.append("suggest")
-            seen.append(("suggest_style", "SUBCONTRACT" if "Style of this breakdown: SUBCONTRACT" in text else "SELF" if "SELF IMPLEMENTATION" in text else "none"))
+            seen.append(("examples", text.count("Example, existing template")))
+            seen.append(("row_styles", text.count("(style: SUBCONTRACT)"), text.count("(style: SELF IMPLEMENTATION)")))
+            seen.append(("suggest_style", "SUBCONTRACT" if "(style: SUBCONTRACT)" in text else "SELF" if "(style: SELF IMPLEMENTATION)" in text else "none"))
             rows = [int(r) for r in re.findall(r"### row (\d+)", text)]
             return completion({"content": json.dumps({"rows": [{"row": r, "lines": returns} for r in rows]})})
         return base(request)
@@ -203,39 +205,71 @@ MIXED = [{"table": "material_items", "item_name": "Plastic paint", "qty_per_unit
          {"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}]
 
 
-async def test_the_style_is_asked_once_after_the_titles_and_before_the_breakdown(client, dbs, t2):
+DOOR = "توريد وتركيب باب خشب مقاس 1.00×2.20 م"
+
+
+async def test_the_style_is_asked_for_each_item_after_the_titles_and_before_the_breakdown(client, dbs, t2):
     respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
-    done = await run_to_end(client, t2, [LINES[3]], style=None)
-    assert done["status"] == "awaiting_input" and "How will this work be done" in done["question"]["question"]
-    assert "suggest" not in t2["seen"] and "title" in t2["seen"]  # the titles came first; nothing was suggested before the answer
-    assert [o["value"] for o in done["question"]["options"]] == ["self", "subcontract"]
-    rid = done["id"]
-    await client.post(f"/api/v1/runs/{rid}/answer", headers=t2["csrf"], json={"option": "subcontract"})
+    first = await run_to_end(client, t2, [LINES[3], DOOR], style=None)
+    assert first["status"] == "awaiting_input" and "BOQ line 1" in first["question"]["question"] and "How will this item be done" in first["question"]["question"]
+    assert "suggest" not in t2["seen"] and "title" in t2["seen"]  # the titles came first; nothing was suggested before the answers
+    assert [o["value"] for o in first["question"]["options"]] == ["self", "subcontract", "self_all", "subcontract_all"]
+    rid = first["id"]
+
+    async def answer(value):
+        await client.post(f"/api/v1/runs/{rid}/answer", headers=t2["csrf"], json={"option": value})
+        (_, (_, tok)), = t2["jobs"]
+        t2["jobs"].clear()
+        await runs.resume(uuid.UUID(rid), tok)
+        return (await client.get(f"/api/v1/runs/{rid}")).json()
+
+    second = await answer("subcontract")
+    assert second["status"] == "awaiting_input" and "BOQ line 2" in second["question"]["question"]  # a style for each item, not one for all
+    # live: item 1 is already on the page while the engineer answers for item 2
+    assert [t["boq_item_no"] for t in second["output"]["templates"]] == ["1"] and second["output"]["templates"][0]["style"] == "subcontract"
+    assert any(st["label"].startswith("Item 1 of 2") for st in second["steps"])
+    done = await answer("self")
+    by = {tpl["boq_item_no"]: tpl for tpl in done["output"]["templates"]}
+    assert by["1"]["style"] == "subcontract" and by["2"]["style"] == "self"
+    assert ("row_styles", 1, 0) in t2["seen"] and ("row_styles", 0, 1) in t2["seen"]  # one suggestion call per item, each with its own style
+    assert t2["seen"].count("title") == 1 and t2["seen"].count("suggest") == 2  # no repeated model calls across the replays
+
+
+async def test_an_all_remaining_answer_covers_the_other_items(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
+    first = await run_to_end(client, t2, [LINES[3], DOOR], style=None)
+    rid = first["id"]
+    await client.post(f"/api/v1/runs/{rid}/answer", headers=t2["csrf"], json={"option": "subcontract_all"})
     (_, (_, tok)), = t2["jobs"]
     t2["jobs"].clear()
     await runs.resume(uuid.UUID(rid), tok)
-    out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
-    assert out["style"] == "subcontract" and t2["seen"].count("title") == 1  # the titles were not paid for again on the replay
+    done = (await client.get(f"/api/v1/runs/{rid}")).json()
+    assert done["status"] == "completed" and [t["style"] for t in done["output"]["templates"]] == ["subcontract", "subcontract"]  # the second item was not asked
 
 
-async def test_self_implementation_never_has_a_subcontract_line(client, dbs, t2):
+async def test_the_style_leans_the_breakdown_it_does_not_filter_it(client, dbs, t2):
+    # the model decides the balance (from the examples); the code no longer strips parts or forces one subcontract item
     respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
-    out = (await run_to_end(client, t2, [LINES[3]], style="self"))["output"]
-    assert out["style"] == "self" and ("suggest_style", "SELF") in t2["seen"]
-    assert {b["table"] for b in out["templates"][0]["breakdown"]} == {"material_items", "labor_items", "equipment_items"}
+    for style, mark in (("self", "SELF"), ("subcontract", "SUBCONTRACT")):
+        t2["seen"].clear()
+        out = (await run_to_end(client, t2, [LINES[3]], style=style))["output"]
+        assert out["templates"][0]["style"] == style and ("suggest_style", mark) in t2["seen"]
+        assert {b["table"] for b in out["templates"][0]["breakdown"]} == {"material_items", "labor_items", "subcontract_items", "equipment_items"}
+        assert [b["item_label"] for b in out["templates"][0]["breakdown"] if b["table"] == "subcontract_items"] == ["Facade painting works", "Second sub"]
 
 
-async def test_subcontract_has_exactly_one_subcontract_line_and_nothing_else(client, dbs, t2):
-    respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
-    out = (await run_to_end(client, t2, [LINES[3]], style="subcontract"))["output"]
-    assert out["style"] == "subcontract" and ("suggest_style", "SUBCONTRACT") in t2["seen"]
-    parts = [(b["table"], b["item_label"]) for b in out["templates"][0]["breakdown"]]
-    assert parts == [("subcontract_items", "Facade painting works")]  # one subcontract item, no materials, labour or equipment
+async def test_existing_templates_of_the_chosen_style_are_shown_to_the_model_as_examples(client, dbs, t2):
+    respx.post(LLM).mock(side_effect=style_model(t2["seen"], []))
+    await run_to_end(client, t2, ["حفر قنوات في التربة"], style="self")
+    assert ("examples", 0) not in t2["seen"] or any(x[0] == "examples" and x[1] >= 1 for x in t2["seen"] if isinstance(x, tuple))  # a template with no subcontract line is an example of the self style
+    t2["seen"].clear()
+    await run_to_end(client, t2, ["حفر قنوات في التربة"], style="subcontract")
+    assert all(x[1] == 0 for x in t2["seen"] if isinstance(x, tuple) and x[0] == "examples")  # the library has no subcontract-style template: no example, the model works from the rules
 
 
 async def test_a_given_style_in_other_words_skips_the_question_and_no_question_without_proposals(client, dbs, t2):
     respx.post(LLM).mock(side_effect=style_model(t2["seen"], MIXED))
     out = (await run_to_end(client, t2, [LINES[3]], style="Sub Contract"))["output"]
-    assert out["style"] == "subcontract"
+    assert out["templates"][0]["style"] == "subcontract"
     done = await run_to_end(client, t2, [LINES[0]], style=None)  # a line that matches a template: nothing to propose, nothing to ask
-    assert done["status"] == "completed" and done["output"]["style"] == ""
+    assert done["status"] == "completed" and done["output"]["templates"] == []

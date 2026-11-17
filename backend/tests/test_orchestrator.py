@@ -152,3 +152,25 @@ async def test_the_breakdown_style_is_passed_to_t2_only_when_given(client, dbs, 
     SEEN.clear()
     await go(client, pipe, style="subcontract")
     assert SEEN["t2_fields"]["style"] == "subcontract"
+
+
+async def test_the_package_is_shown_while_a_step_is_still_running(client, dbs, pipe):
+    seen = []
+    orig = FakeT2.run_code
+
+    async def watch(self, ctx):
+        snap = (await client.get(f"/api/v1/runs/{SEEN['parent']}")).json()
+        seen.append(snap["output"])
+        return await orig(self, ctx)
+    FakeT2.run_code = watch
+    try:
+        r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=pipe["csrf"], data={"tender": "TND-1"}, files={"file": ("boq.csv", b"a,b\n1,2\n", "application/octet-stream")})
+        (_, (rid, token)), = pipe["jobs"]
+        pipe["jobs"].clear()
+        SEEN["parent"] = rid
+        await runs.execute(uuid.UUID(rid), token)
+    finally:
+        FakeT2.run_code = orig
+    live = seen[0]  # what the page shows while T2 is running
+    assert [(s["agent"], s["status"]) for s in live["steps"]] == [("tender.boq_parser", "done"), ("tender.breakdown_engineer", "running")]
+    assert live["steps"][1]["run_id"]  # the page can already open the matching run and show its items as they appear

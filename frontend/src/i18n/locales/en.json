@@ -566,7 +566,8 @@
       "done": "Done",
       "failed": "Stopped here",
       "left_out": "Left out: you cannot run this agent",
-      "skipped": "Not run"
+      "skipped": "Not run",
+      "running": "Working…"
     },
     "count": {
       "lines": "BOQ lines",

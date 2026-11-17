@@ -48,7 +48,7 @@ export function RunResult({ run, output, readOnly = false, onChanged }: { run: R
     return <p className="text-sm text-muted-foreground">{t('run.working')}{stage ? <strong className="ms-1 font-semibold text-foreground"> {stage}…</strong> : null}</p>
   }
   const { answer, facts = [], not_found = [] } = out
-  const frozen = readOnly || run.status === 'queued' || run.status === 'running'
+  const frozen = readOnly || run.status === 'queued' || run.status === 'running' || run.status === 'awaiting_input' // while it works or waits, what is done so far is shown read only
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>

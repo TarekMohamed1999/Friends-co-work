@@ -63,6 +63,7 @@ class TitleLine(BaseModel):
     decision: str  # "new" | "reuse"
     existing_template: str | None
     approved: bool = False
+    style: str = ""  # self | subcontract: how this item's breakdown was built, chosen by the engineer for this item (M-66)
     breakdown: list[BreakdownLine] = []  # empty: a name-only template is created (T2 fills this in, day 4)
 
 

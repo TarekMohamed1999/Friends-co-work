@@ -29,7 +29,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Tender chat (M-64, built, not run live):** the Chat tab starts agents from plain words and a file, lists recent runs and reports how a run is going (no prices, no ERP tools). **Admin must enable `tender.orchestrator` with a (cheap) model in Admin > Agents** (it now appears in that list), otherwise the tab says it is not switched on. Live check needs the `cw-test` password.
 
-- **Breakdown style (M-66, built, not run live):** T2 and BOQ to Tender ask "self implementation or subcontract" after the titles and before the breakdown; the style controls the suggestion (prompt `t2-4`). The question appears on the agent page like the other questions.
+- **Breakdown style per item, live (M-66, M-67, built, not run live):** T2 and BOQ to Tender ask "self implementation or subcontract" for each item with no template, after the titles; the style leans the breakdown (it follows existing ERP templates of that style) and items appear on the page one after another with live progress (prompt `t2-4`). T5 and T1 are not item-by-item live yet.
 
 ## Next steps
 

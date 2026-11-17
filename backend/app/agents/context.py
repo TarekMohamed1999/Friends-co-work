@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, select, update
 
 from app.core import db as cwdb
 from app.erp.gateway import ErpGateway
-from app.models import ProposedAction, RunMessage, RunPlanItem, RunQuestion, RunStep, ToolCall
+from app.models import ProposedAction, Run, RunMessage, RunPlanItem, RunQuestion, RunStep, ToolCall
 from app.services import audit, run_events
 from app.services import settings as settings_svc
 
@@ -75,6 +75,23 @@ class AgentContext:
             child_id = str(await runs.create_child(self.run_id, slug, fields, share_files))
             children[key] = child_id
         return await runs.drive_child(self, uuid.UUID(child_id))
+    async def ensure_child(self, slug: str, fields: dict, key: str, share_files: bool = False) -> str:
+        """Create the child run if it is not there yet and return its id (so the page can show it while it works); `run_child` with the same key then drives it."""
+        from app.services import runs
+        children = self.memo.setdefault("children", {})
+        if key not in children:
+            children[key] = str(await runs.create_child(self.run_id, slug, fields, share_files))
+        return children[key]
+
+    async def publish_partial(self, output: dict) -> None:
+        """Show what is done so far while the run is still going (live progress, one item after another). The result is replaced by the final output when the run ends;
+        until then the page shows it read-only, and the server refuses edits of an unfinished run."""
+        async with cwdb.session_maker()() as db:
+            run = await db.get(Run, self.run_id)
+            run.output = output
+            await db.commit()
+        await run_events.publish(self.run_id, "output.partial")
+
     # ---- named steps ------------------------------------------------------
     async def start_step(self, kind: str, label: str) -> int:
         self.seq += 1

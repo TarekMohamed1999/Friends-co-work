@@ -50,4 +50,11 @@ describe('PackageView', () => {
     renderWith(<PackageView output={pkg()} />, { language: 'ar' })
     expect(screen.getByText('بنود الكميات')).toBeInTheDocument()
   })
+  it('shows the matching run while it is still working, with the step marked as running', () => {
+    renderWith(<PackageView output={pkg({ steps: [
+      { agent: 'tender.boq_parser', label: 'Read the BOQ', run_id: 'p1', status: 'done', message: null },
+      { agent: 'tender.breakdown_engineer', label: 'Match templates and prepare breakdowns', run_id: 'p2', status: 'running', message: null }] })} />)
+    expect(screen.getByText('Working…')).toBeInTheDocument()
+    expect(screen.getByLabelText('Template title for line 1')).toBeInTheDocument() // the items done so far are already on the page
+  })
 })

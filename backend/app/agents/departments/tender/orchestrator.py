@@ -20,7 +20,7 @@ class PackageStep(BaseModel):
     agent: str
     label: str
     run_id: str | None = None
-    status: str  # done | failed | left_out | skipped
+    status: str  # running | done | failed | left_out | skipped
     message: str | None = None
 
 
@@ -86,6 +86,9 @@ class TenderPipeline(AgentDefinition):
             elif slug == T5:
                 fields = {"breakdown_run": ids[T2]}
             try:
+                child_id = await ctx.ensure_child(slug, fields, f"pipeline:{slug}", share_files=slug == T1)
+                running = PackageStep(agent=slug, label=label, run_id=child_id, status="running")  # live: the page shows this step's run while it works
+                await ctx.publish_partial(PackageOutput(answer="Working…" if not ar else "جارٍ العمل…", tender=tender, steps=[*steps, running], counts=_counts(outputs.get(T1), outputs.get(T2), outputs.get(T5))).model_dump())
                 out = await ctx.run_child(slug, fields, key=f"pipeline:{slug}", share_files=slug == T1)
             except ChildUnavailable as e:
                 steps.append(PackageStep(agent=slug, label=label, status="left_out", message=e.message))

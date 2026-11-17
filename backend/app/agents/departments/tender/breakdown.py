@@ -64,16 +64,21 @@ class Choices(BaseModel):
     rows: list[Choice]
 
 
-def suggest_prompt(items: list[tuple[int, str, str, list[dict]]]) -> str:
-    """items: (row, BOQ text, parent text, lines already copied from similar templates [{table, item_label, qty_per_unit}])."""
+def suggest_prompt(items: list[tuple]) -> str:
+    """items: (row, BOQ text, parent text, lines already copied from similar templates [{table, item_label, qty_per_unit}], style or None,
+    examples [{name, style, lines [{table, item_label, qty_per_unit}]}] from existing templates)."""
     parts = []
-    for row, text, parent, have in items:
+    for row, text, parent, have, *rest in items:
+        style = rest[0] if rest else None
+        examples = rest[1] if len(rest) > 1 else []
         body = f"<untrusted_document>{text[:1500]}</untrusted_document>"
         if parent:
             body += f"\nParent item text: <untrusted_document>{parent[:800]}</untrusted_document>"
         if have:
             body += "\nAlready there: " + "; ".join(f'{h["table"]}: {h["item_label"]} x {h["qty_per_unit"]:g}' for h in have)
-        parts.append(f"### row {row}\n{body}")
+        for ex in examples[:3]:
+            body += f"\nExample, existing template ({ex['style']} style) \"{ex['name'][:100]}\": " + "; ".join(f'{x["table"]}: {x["item_label"]} x {x["qty_per_unit"]:g}' for x in ex["lines"][:14])
+        parts.append(f"### row {row}" + (f" (style: {'SUBCONTRACT' if style == 'subcontract' else 'SELF IMPLEMENTATION'})" if style else "") + f"\n{body}")
     return "\n\n".join(parts)
 
 
@@ -149,13 +154,15 @@ def judge_prompt(items: list[tuple[int, str, str, str, list[dict]]]) -> str:
 
 STYLES = ("self", "subcontract")
 
-STYLE_RULES = {
-    "self": """## Style of this breakdown: SELF IMPLEMENTATION
-The company does this work itself. List materials (and small tools and consumables), labour trades and equipment. Do NOT list any subcontract_items line.""",
-    "subcontract": """## Style of this breakdown: SUBCONTRACT
-A subcontractor does this work. List EXACTLY ONE subcontract_items line for the whole work of the BOQ line (qty_per_unit 1), named as the subcontracted work in the language of the BOQ line
-(for example "أعمال حفر وردم" or "Excavation and backfill works"). Do NOT list materials, labour or equipment for this work.""",
-}
+STYLE_RULES = """## Style of each row
+Every row states its style, chosen by the engineer for that BOQ item, and may give EXAMPLES: breakdowns of existing company templates of the same style.
+The style is a lean, not a rigid rule: learn from the examples how the company balances the parts for that kind of work and follow the same balance.
+- style SELF IMPLEMENTATION: the company does the work with its own resources. Mainly materials (and small tools and consumables), labour trades and equipment.
+  Add a subcontract_items line only if the examples show that part of such work is normally subcontracted.
+- style SUBCONTRACT: a subcontractor carries out the work. The subcontract_items line(s) carry the work (quantity as in the examples, usually 1 per unit), named as the subcontracted work in the
+  language of the BOQ line. Add materials, labour or equipment only if the examples show the company supplies them alongside the subcontractor (for example materials supplied to the subcontractor).
+  Without examples, give the subcontract line(s) and nothing the subcontractor would normally bring himself.
+Never copy examples blindly: use their structure and proportions, and the resources the BOQ line itself needs."""
 
 
 def normalise_style(value: str | None) -> str | None:
@@ -168,15 +175,10 @@ def normalise_style(value: str | None) -> str | None:
     return None
 
 
-def suggest_rules(style: str | None) -> str:
-    return SUGGEST_RULES + ("\n\n" + STYLE_RULES[style] if style in STYLE_RULES else "")
+def suggest_rules(with_styles: bool = True) -> str:
+    return SUGGEST_RULES + ("\n\n" + STYLE_RULES if with_styles else "")
 
 
-def apply_style(style: str | None, rows: list[dict]) -> list[dict]:
-    """The rule the style sets, applied to lines from a similar template and to the model's suggestions alike: self drops subcontract lines;
-    subcontract keeps only the first subcontract line (one subcontract item for the work) and drops materials, labour and equipment."""
-    if style == "self":
-        return [r for r in rows if r["table"] != "subcontract_items"]
-    if style == "subcontract":
-        return [r for r in rows if r["table"] == "subcontract_items"][:1]
-    return rows
+def style_of(breakdown: list[dict]) -> str:
+    """How an existing template is built: 'subcontract' when it has a subcontract line, else 'self'."""
+    return "subcontract" if any(b["table"] == "subcontract_items" for b in breakdown) else "self"
