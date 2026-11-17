@@ -8,7 +8,7 @@ import asyncio
 
 from pydantic import BaseModel
 
-from app.agents.base import AgentDefinition
+from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import scan_reader, uom
 from app.agents.departments.tender.boq_sheet import BoqLine, BoqSheet, boq_sheet_names, parse_boq, parse_boq_pdf, parse_boq_scans

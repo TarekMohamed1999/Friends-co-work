@@ -92,7 +92,7 @@ async def test_full_run_happy_path(client, dbs, setup):
     assert {s.kind for s in steps} == {"file_read", "model_call", "tool_call", "evidence_check"}
     assert all(s.state == "done" for s in steps)
     plan = (await dbs.execute(select(RunPlanItem).order_by(RunPlanItem.seq))).scalars()
-    assert [(p.title, p.state) for p in plan] == [("Read file", "doing"), ("Answer", "todo")]
+    assert [(p.title, p.state) for p in plan] == [("Read file", "done"), ("Answer", "done")]  # the model left two open items; the engine closes them
     assert {t.tool_name for t in (await dbs.execute(select(ToolCall))).scalars()} == {"erp_find_project", "propose_todo"}
     prop = (await dbs.execute(select(ProposedAction))).scalar_one()
     assert prop.status == "pending" and prop.target_doctype == "ToDo" and prop.payload["reference_name"] == "PROJ-1"
@@ -196,3 +196,14 @@ async def test_bad_start_requests(client, dbs, setup):
     g = (await dbs.execute(select(AgentGrant))).scalar_one()
     await dbs.delete(g); await dbs.commit()
     assert (await start(client, setup)).status_code == 403
+
+
+async def test_a_model_run_that_never_wrote_a_plan_gets_one_from_its_steps(client, dbs, setup):
+    """FR-AGT-10: the page is never left without a to-do list, even if the model skips update_plan."""
+    respx.post(LLM).mock(side_effect=[completion({"content": json.dumps(FINAL)})])
+    r = await start(client, setup)
+    (fn, (rid, token)), = setup["jobs"]
+    await runs.execute(__import__("uuid").UUID(rid), token)
+    plan = (await dbs.execute(select(RunPlanItem).order_by(RunPlanItem.seq))).scalars().all()
+    assert plan and {p.state for p in plan} == {"done"}
+

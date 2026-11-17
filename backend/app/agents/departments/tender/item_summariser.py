@@ -9,7 +9,7 @@ import asyncio
 
 from pydantic import BaseModel
 
-from app.agents.base import AgentDefinition
+from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import title_rules as rules
 from app.agents.departments.tender.source_lines import SourceLine, lines_from_run, lines_from_text
@@ -227,6 +227,10 @@ class ItemSummariser(AgentDefinition):
         return out
 
     # ---- the agent -----------------------------------------------------------
+    def plan_steps(self, ctx) -> list[str]:
+        return localized(ctx, [("Read the BOQ lines and the ERP templates", "قراءة بنود جدول الكميات وقوالب النظام"), ("Write a title for each line", "كتابة عنوان لكل بند"),
+                               ("Check the title rules and near-duplicates (ask when needed)", "فحص قواعد العناوين والتكرار القريب (والسؤال عند الحاجة)"), ("Prepare the result", "تجهيز النتيجة")])
+
     async def run_code(self, ctx: AgentContext) -> dict:
         warnings: list[TitleWarning] = []
         if (ctx.fields.get("boq_run") or "").strip():
@@ -254,7 +258,9 @@ class ItemSummariser(AgentDefinition):
                 raise
             warnings.append(TitleWarning(type="library_unread", message="The ERP's template list could not be read, so near-duplicates were not checked."))
 
+        await ctx.plan_to(1)
         out = await self.titles_for(ctx, lines, existing, categories, uoms)
+        await ctx.plan_to(3)
         blocked = sum(1 for x in out if x.blocked)
         ar = ctx.language == "ar"
         answer = (f"كُتب {len(out)} عنوانًا، منها {blocked} لا يمكن اعتماده قبل التصحيح." if ar

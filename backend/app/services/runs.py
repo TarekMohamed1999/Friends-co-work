@@ -1,6 +1,7 @@
 """Creating and executing runs (doc 03 C11). `execute` is what the arq worker calls."""
 
 import asyncio
+from contextlib import nullcontext
 import logging
 import time
 import uuid
@@ -283,14 +284,22 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
         if isinstance(p["state"], dict):
             actx.memo = dict(p["state"])
         try:
-            async with actx.step("other", defn.step_label(actx) if hasattr(defn, "step_label") else "Reading the BOQ"):
-                try:
-                    actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
-                except RunPaused:  # waiting for the user is not a failure: the step ends normally and the run resumes later
-                    pass
+            plan = defn.plan_steps(actx)
+            await actx.plan_start(plan)  # the to-do list is shown before any work starts (FR-AGT-10); each item is also the running step
+            try:
+                async with (nullcontext() if plan else actx.step("other", defn.step_label(actx) if hasattr(defn, "step_label") else "Reading the BOQ")):
+                    try:
+                        actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
+                    except RunPaused:  # waiting for the user is not a failure: the step ends normally and the run resumes later
+                        await actx.stage_close()
+            except BaseException:
+                await actx.stage_close(ok=False)
+                raise
         finally:
             if token is not None:
                 llm_context.reset_context(token)
+        if actx.output is not None:  # a paused or failed run keeps its list as it stands
+            await actx.plan_finish()
         return None
     model = build_model(conn, p["model_id"], p["agent_timeout"])
     can_ask = bool(getattr(defn, "can_ask", False))
@@ -322,6 +331,7 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
         return result
     async with actx.step("evidence_check", "Checking the evidence"):
         actx.output = defn.postprocess(result.final_output.model_dump(), actx.prepared)
+    await actx.plan_fallback()
     return result
 
 

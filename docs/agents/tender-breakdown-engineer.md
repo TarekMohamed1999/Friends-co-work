@@ -41,6 +41,17 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); **an item with no match, or no similar item, in the ERP is flagged "no item found" and the template cannot be pushed until the engineer enters an existing ERP item code for it by hand** (M-38). The agent never creates an Item |
 | 8 | Get the title and hand over | Code, calling T3 | For each "none" line T2 **calls T3 for the template title** (M-34), so the proposed template is the title plus its breakdown together. Matches go to T5. The results screen then shows each proposed template with **Push** (that template) and **Push approved** (all approved ones), which create the templates in the ERP (M-33, M-34) |
 
+### To-do list shape (FR-AGT-10, M-60)
+
+The agent is code-driven, so the platform writes its to-do list: the agent declares these items (`plan_steps`, English and Arabic), the engine shows the list before work starts, the agent moves it forward with `ctx.plan_to(i)`, and the engine marks every item done when the output is ready. A run waiting for an answer keeps its list.
+
+1. Read the BOQ lines and the ERP templates
+2. Match each line to a template (ask when two fit)
+3. Let the model choose among close matches
+4. Build breakdowns for lines with no template
+5. Write titles and check duplicates
+6. Prepare the result
+
 ## 6. Tools
 
 | Tool | Kind | System + endpoint | Approval |

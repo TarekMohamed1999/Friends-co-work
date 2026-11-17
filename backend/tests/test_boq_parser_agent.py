@@ -9,7 +9,7 @@ import respx
 from openpyxl import Workbook
 from sqlalchemy import select
 
-from app.models import Agent, AgentGrant, Run, RunQuestion
+from app.models import Agent, AgentGrant, Run, RunPlanItem, RunQuestion
 from app.services import runs
 from tests.helpers import ERP
 from tests.test_pause_resume import LLM
@@ -85,6 +85,8 @@ async def test_spreadsheet_is_read_by_code_with_one_question_for_the_unit_with_n
     await runs.execute(uuid.UUID(rid), token)
     snap = (await client.get(f"/api/v1/runs/{rid}")).json()
     assert snap["status"] == "awaiting_input" and snap["output"] is None
+    paused = (await dbs.execute(select(RunPlanItem).order_by(RunPlanItem.seq))).scalars().all()  # the to-do list is there while the run waits (FR-AGT-10)
+    assert [p.state for p in paused] == ["done", "doing", "todo", "todo"] and paused[1].title == "Match the units to ERP units"
     q = snap["question"]
     assert 'unit "مقطوعية"' in q["question"] and "1 line." in q["question"] and q["allow_free_text"]
     assert {o["value"] for o in q["options"]} <= {"Cubic Meter", "Meter - L", "Nos", "SQ-Meter"} and q["options"]
@@ -97,6 +99,9 @@ async def test_spreadsheet_is_read_by_code_with_one_question_for_the_unit_with_n
 
     done = (await client.get(f"/api/v1/runs/{rid}")).json()
     assert done["status"] == "completed" and done["cost_usd"] == 0 and done["error"] is None
+    dbs.expire_all()
+    plan = (await dbs.execute(select(RunPlanItem).order_by(RunPlanItem.seq))).scalars().all()
+    assert len(plan) == 4 and {p.state for p in plan} == {"done"}  # one list, not reseeded by the replay, closed when the output is ready
     out = done["output"]
     assert [x["boq_item_no"] for x in out["lines"]] == ["1.1", "1.2", "2.1", "2.1.ب", "2.3", "2.4"]
     by = {x["boq_item_no"]: x for x in out["lines"]}
@@ -199,7 +204,8 @@ async def test_a_paused_step_is_not_shown_as_failed_and_the_file_is_not_flattene
     rid, token = await start(client, t1, workbook(tmp_path, rows, header=("م", "بيان الاعمال", "الوحدة", "الكمية")))
     await runs.execute(uuid.UUID(rid), token)
     steps = (await dbs.execute(select(RunStep).where(RunStep.run_id == uuid.UUID(rid)).order_by(RunStep.seq))).scalars().all()
-    assert [(s.label, s.state) for s in steps] == [("Reading the BOQ", "done")]  # no "Reading the uploaded file": nothing goes to a model
+    # each to-do item is a step, so progress names the stage; the one the run waits at ends normally, not failed; no "Reading the uploaded file"
+    assert [(s.label, s.state) for s in steps] == [("Open the file and find the BOQ rows", "done"), ("Match the units to ERP units", "done")]
 
 
 # ---- scanned pages and images: a fake model transcribes, code checks ---------------------------------------------------------------------------

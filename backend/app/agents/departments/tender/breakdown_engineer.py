@@ -8,7 +8,7 @@ T3 (M-34). The agent writes nothing to the ERP; the Push action creates the appr
 
 from pydantic import BaseModel
 
-from app.agents.base import AgentDefinition
+from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import breakdown as bd
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, read_templates
@@ -129,6 +129,11 @@ class BreakdownEngineer(AgentDefinition):
         return out
 
     # ---- the agent --------------------------------------------------------------
+    def plan_steps(self, ctx) -> list[str]:
+        return localized(ctx, [("Read the BOQ lines and the ERP templates", "قراءة بنود جدول الكميات وقوالب النظام"), ("Match each line to a template (ask when two fit)", "مطابقة كل بند مع قالب (والسؤال عند تساوي قالبين)"),
+                               ("Let the model choose among close matches", "ترك النموذج يختار بين المطابقات القريبة"), ("Build breakdowns for lines with no template", "بناء تفصيل للبنود التي لا قالب لها"),
+                               ("Write titles and check duplicates", "كتابة العناوين وفحص التكرار"), ("Prepare the result", "تجهيز النتيجة")])
+
     async def run_code(self, ctx: AgentContext) -> dict:
         if (ctx.fields.get("boq_run") or "").strip():
             lines = await lines_from_run(ctx.user_id, ctx.fields["boq_run"])
@@ -145,6 +150,7 @@ class BreakdownEngineer(AgentDefinition):
             warnings.append({"type": "empty_library", "message": "The ERP has no Work Item Templates to match against."})
         matcher = TemplateMatcher.from_rows(rows)
 
+        await ctx.plan_to(1)
         # 1. code matching; a question when two templates fit (M-27)
         decided: dict[str, dict] = {}
         matches = {}
@@ -167,6 +173,7 @@ class BreakdownEngineer(AgentDefinition):
             decided[ln.no] = d
 
         # 2. the model chooses among the shortlist for lines the code could not settle (step 3)
+        await ctx.plan_to(2)
         check = [(ln, matches[ln.no]) for ln in lines if decided[ln.no]["status"] == "check"]
         if check:
             picks = await self._choose(ctx, check)
@@ -179,6 +186,7 @@ class BreakdownEngineer(AgentDefinition):
                     decided[ln.no].update(status="none", reason=(pick or {}).get("reason"))
 
         # 3. lines with no template: breakdown from the closest template, completed by the model, items mapped to ERP Items
+        await ctx.plan_to(3)
         none_lines = [ln for ln in lines if decided[ln.no]["template"] is None]
         proposals: list[TitleLine] = []
         gaps: set[str] = set()
@@ -212,6 +220,7 @@ class BreakdownEngineer(AgentDefinition):
             ctx.remember("items", item_cache)
 
             # 4. the title and the duplicate check come from T3 (M-34)
+            await ctx.plan_to(4)
             existing = [r["template_name"] for r in rows if r.get("template_name")]
             categories = sorted({r["category"] for r in rows if r.get("category")})
             uoms = sorted({r["uom"] for r in rows if r.get("uom")} | set(UOMS))
@@ -221,6 +230,7 @@ class BreakdownEngineer(AgentDefinition):
                 d["breakdown"] = breakdowns.get(tl.boq_item_no, [])
                 proposals.append(TitleLine(**recheck(d)))
 
+        await ctx.plan_to(5)
         out: list[MatchLine] = []
         for ln in lines:
             m, d = matches[ln.no], decided[ln.no]

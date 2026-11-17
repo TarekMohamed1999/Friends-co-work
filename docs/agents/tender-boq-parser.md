@@ -44,6 +44,15 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 | 8 | Check | Code | Duplicate item numbers, missing quantity, quantity missing or not a number, price columns present (ignored, warned), evidence quote found in the file text |
 | 9 | Show and propose | Code | Review table; when run alone with Approve, an `add_boq_lines` proposal |
 
+### To-do list shape (FR-AGT-10, M-60)
+
+The agent is code-driven, so the platform writes its to-do list: the agent declares these items (`plan_steps`, English and Arabic), the engine shows the list before work starts, the agent moves it forward with `ctx.plan_to(i)`, and the engine marks every item done when the output is ready. A run waiting for an answer keeps its list.
+
+1. Open the file and find the BOQ rows
+2. Match the units to ERP units
+3. Check quantities, price columns and duplicates
+4. Prepare the result
+
 ## 6. Tools
 
 | Tool | Kind | System + endpoint | Approval |

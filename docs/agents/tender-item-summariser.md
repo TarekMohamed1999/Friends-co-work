@@ -36,6 +36,15 @@ For a BOQ line that has no Work Item Template, propose the template's title, uni
 | 4 | Retry or shorten | Model | One retry with the failed checks named; never drop a number to fit |
 | 5 | Find duplicates | Code | Normalised comparison against existing template names; near matches are warnings, and a close match becomes a question (reuse or new) |
 
+### To-do list shape (FR-AGT-10, M-60)
+
+The agent is code-driven, so the platform writes its to-do list: the agent declares these items (`plan_steps`, English and Arabic), the engine shows the list before work starts, the agent moves it forward with `ctx.plan_to(i)`, and the engine marks every item done when the output is ready. A run waiting for an answer keeps its list.
+
+1. Read the BOQ lines and the ERP templates
+2. Write a title for each line
+3. Check the title rules and near-duplicates (ask when needed)
+4. Prepare the result
+
 ## 6. Tools
 
 | Tool | Kind | System + endpoint | Approval |

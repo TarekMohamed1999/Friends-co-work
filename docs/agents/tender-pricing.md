@@ -39,6 +39,16 @@ Price each breakdown line from the company's own purchase history and show the s
 | 5 | Flag | Code | No history, old price, large spread between alternatives |
 | 6 | Ask when needed | Human | For example two plausible suppliers with prices far apart (FR-AGT-11) |
 
+### To-do list shape (FR-AGT-10, M-60)
+
+The agent is code-driven, so the platform writes its to-do list: the agent declares these items (`plan_steps`, English and Arabic), the engine shows the list before work starts, the agent moves it forward with `ctx.plan_to(i)`, and the engine marks every item done when the output is ready. A run waiting for an answer keeps its list.
+
+1. Collect the items and templates to price
+2. Read recent purchases and contract prices
+3. Confirm exchange rates (ask when a foreign currency is needed)
+4. Work out the final rate of each item
+5. Find similar items for those with no history
+
 ## 6. Tools
 
 | Tool | Kind | System + endpoint | Approval |

@@ -42,7 +42,10 @@ export function RunResult({ run, output, readOnly = false, onChanged }: { run: R
   if (run.error && run.status !== 'cancelled') return <ErrorNote message={run.error.message} />
   if (run.status === 'cancelled') return <p className="text-sm text-muted-foreground">{t('run.cancelled')}</p>
   const out = output ?? run.output
-  if (!out) return <p className="text-sm text-muted-foreground">{t('run.working')}</p>
+  if (!out) {
+    const stage = run.steps?.find((s) => s.state === 'running')?.label
+    return <p className="text-sm text-muted-foreground">{t('run.working')}{stage ? <strong className="ms-1 font-semibold text-foreground"> {stage}…</strong> : null}</p>
+  }
   const { answer, facts = [], not_found = [] } = out
   const frozen = readOnly || run.status === 'queued' || run.status === 'running'
   return (

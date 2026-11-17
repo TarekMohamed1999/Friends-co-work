@@ -1,6 +1,8 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.11 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.12 (draft for approval)
+
+> **Changes in 1.12:** **every agent shows a to-do list** on its page (FR-AGT-10 widened from "an agent that works through a list"). Code-driven agents (all four Tender agents) declare their steps and the platform writes and advances the list itself; a model-loop agent must call `update_plan` first, and the platform fills a list from the run's steps if it did not. Why: no Tender agent showed a to-do list, because only model-loop agents were given the `update_plan` tool.
 
 > **Changes in 1.11 (M-55, M-57, M-58):** (1) **Subcontract prices:** the unit price of an Approved Subcontractor Contract line is the price for the subcontract part of a Tender line (FR-PRC-07). (2) **Tender users never see actual purchase or contract prices:** T5 shows only the final rate with its basis, document count and flags (FR-PRC-08). (3) **Exception to principle 3:** the pricing agent's price reads (Purchase Invoice, Purchase Order, Supplier Quotation, Subcontractor Contract, exchange rates) use one dedicated **platform service account**, read only, not the signed-in user's session (FR-PRC-09). All writes and every other agent stay as the user.
 
@@ -205,7 +207,7 @@ Priority: Must / Should / Could. Release: S1, S2, S3 or Later.
 | FR-AGT-07 | A platform test agent proves the end-to-end path (file → model → ERP read → proposal → approval → ERP draft). | Must | S1 | BR-13 |
 | FR-AGT-08 | Edit a proposed action's fields before approving. | Must | S2 | OBJ-2 |
 | FR-AGT-09 | The agent page shows run progress as named steps (file read, model call, tool call, evidence check, done), live and again after a page reload. | Must | S1 | BR-09 |
-| FR-AGT-10 | An agent that works through a list keeps a visible to-do list on the agent page: items with a state (to do, doing, done, skipped), updated live and kept for audit. | Must | S1 | BR-09 |
+| FR-AGT-10 | **Every agent** shows a to-do list on the agent page from the moment it starts: items with a state (to do, doing, done, skipped), updated live and kept for audit. An agent whose steps are fixed in code declares them and the platform advances them; an agent that plans for itself writes its own list with `update_plan`. A list is never left with an open item when a run finishes. | Must | S1 (widened in 1.12) | BR-09 |
 | FR-AGT-11 | An agent may ask the user a question with options (and optional free text). The run pauses as "waiting for you" until the user answers, then resumes; an unanswered question expires (Q22). | Must | S2 | BR-09 |
 | FR-AGT-12 | Chat with the agent on the agent page. The user can say what is wrong; the agent revises and produces a new numbered version of its output. Earlier versions stay readable, and proposals of the replaced version are withdrawn (status superseded). | Must | S2 | BR-09 |
 | FR-AGT-13 | Each correction made in the chat is stored as feedback on the run for the quality metrics. It may feed agent memory (§8.15) only through the admin approval of rule 10. | Should | S2 | BR-08 |

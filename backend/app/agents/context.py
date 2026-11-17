@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from app.core import db as cwdb
 from app.erp.gateway import ErpGateway
@@ -33,6 +33,7 @@ class AgentContext:
     can_approve: bool
     erp: ErpGateway | None
     seq: int = 0
+    stage_seq: int | None = None  # the running step that shows the to-do item being worked on
     prepared: list = field(default_factory=list)  # PreparedInput list, kept for the evidence check
     pending_question: int | None = None  # seq of the question this turn stopped at (D18)
     fields: dict = field(default_factory=dict)  # the form values of the run
@@ -171,3 +172,64 @@ class AgentContext:
                        for i, it in enumerate(items, start=1))
             await db.commit()
         await run_events.publish(self.run_id, "plan.updated")
+
+    # ---- the platform-owned to-do list for code-driven agents (FR-AGT-10) ------------
+    async def _open_stage(self, title: str) -> None:
+        """The to-do item being worked on is also the run's running step, so the progress strip names the stage, not just "working"."""
+        await self.stage_close()
+        self.stage_seq = await self.start_step("other", title)
+
+    async def stage_close(self, ok: bool = True) -> None:
+        if self.stage_seq is not None:
+            seq, self.stage_seq = self.stage_seq, None
+            await self.finish_step(seq, ok=ok)
+
+    async def plan_start(self, titles: list[str]) -> None:
+        """Seed the list (first item doing). A replay after a question finds the list and keeps it, so finished items never go back."""
+        if not titles:
+            return
+        async with cwdb.session_maker()() as db:
+            have = (await db.execute(select(RunPlanItem.seq).where(RunPlanItem.run_id == self.run_id).limit(1))).first()
+        if have is None:
+            await self.replace_plan([{"title": t, "state": "doing" if i == 0 else "todo", "note": None} for i, t in enumerate(titles)])
+        async with cwdb.session_maker()() as db:  # a replay after an answer opens the stage the run was at
+            rows = (await db.execute(select(RunPlanItem).where(RunPlanItem.run_id == self.run_id).order_by(RunPlanItem.seq))).scalars().all()
+        cur = next((r for r in rows if r.state in ("todo", "doing")), None)
+        if cur is not None:
+            await self._open_stage(cur.title)
+
+    async def plan_to(self, index: int) -> None:
+        """Item `index` (0-based) is now being done and every item before it is done. Moves forward only, so a replay is harmless."""
+        async with cwdb.session_maker()() as db:
+            rows = (await db.execute(select(RunPlanItem).where(RunPlanItem.run_id == self.run_id).order_by(RunPlanItem.seq))).scalars().all()
+            current = next((i for i, r in enumerate(rows) if r.state in ("todo", "doing")), len(rows))
+            if not rows or index <= current or index >= len(rows):
+                return
+            for i, r in enumerate(rows):
+                if i < index and r.state in ("todo", "doing"):
+                    r.state = "done"
+                elif i == index:
+                    r.state = "doing"
+            title = rows[index].title
+            await db.commit()
+        await run_events.publish(self.run_id, "plan.updated")
+        await self._open_stage(title)
+
+    async def plan_fallback(self) -> None:
+        """A model run ends: if the model never wrote a to-do list, build one from the steps it took, so the page is never empty; else close it."""
+        async with cwdb.session_maker()() as db:
+            have = (await db.execute(select(RunPlanItem.seq).where(RunPlanItem.run_id == self.run_id).limit(1))).first()
+            steps = (await db.execute(select(RunStep.label).where(RunStep.run_id == self.run_id).order_by(RunStep.seq))).scalars().all()
+        if have is None and steps:
+            await self.replace_plan([{"title": s, "state": "done", "note": None} for s in steps][:30])
+        else:
+            await self.plan_finish()
+
+    async def plan_finish(self) -> None:
+        """The run produced its output: every open item is done."""
+        async with cwdb.session_maker()() as db:
+            res = await db.execute(update(RunPlanItem).where(RunPlanItem.run_id == self.run_id, RunPlanItem.state.in_(("todo", "doing"))).values(state="done"))
+            await db.commit()
+        await self.stage_close()
+        if res.rowcount:
+            await run_events.publish(self.run_id, "plan.updated")

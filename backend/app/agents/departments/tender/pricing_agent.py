@@ -16,7 +16,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from app.agents.base import AgentDefinition
+from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import pricing as pr
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, search_items
@@ -112,6 +112,11 @@ class Pricing(AgentDefinition):
     ]
     output_schema = PricingOutput
     erp_read_methods = {V1 + "list_item_options", V1 + "list_work_item_templates", FX_METHOD}  # the user's own reads: names and units only
+
+    def plan_steps(self, ctx) -> list[str]:
+        return localized(ctx, [("Collect the items and templates to price", "جمع الأصناف والقوالب المطلوب تسعيرها"), ("Read recent purchases and contract prices", "قراءة المشتريات الحديثة وأسعار العقود"),
+                               ("Confirm exchange rates (ask when a foreign currency is needed)", "تأكيد أسعار الصرف (والسؤال عند وجود عملة أجنبية)"), ("Work out the final rate of each item", "حساب السعر النهائي لكل صنف"),
+                               ("Find similar items for those with no history", "البحث عن أصناف مشابهة لما لا سجل له")])
 
     def step_label(self, ctx) -> str:
         return "Reading prices"
@@ -256,6 +261,7 @@ class Pricing(AgentDefinition):
         names = await item_names(ctx.erp, [c for _t, c in wanted]) if wanted else {}
         base = await self._base_currency(reader)
 
+        await ctx.plan_to(1)
         # 2. read the history (kept private; a replay after a question reads it back from there)
         stored = await private.get(db, ctx.run_id, PRIVATE_RAW)
         if stored is None:
@@ -271,6 +277,7 @@ class Pricing(AgentDefinition):
             await db.commit()  # counts only: no price, supplier or document is ever written to the audit log
         raw, contracts = stored["items"], stored["contracts"]
 
+        await ctx.plan_to(2)
         # 3. the engineer confirms today's rate for each foreign currency a recent price needs
         fx: dict[str, float] = {base: 1.0}
         fresh = lambda d: (lambda a: a is not None and a <= max_age)(pr.age_days(pr.parse_date(d["date"]), today))  # noqa: E731
@@ -289,6 +296,7 @@ class Pricing(AgentDefinition):
             except ValueError:
                 fx[cur] = today_rate
 
+        await ctx.plan_to(3)
         # 4. the price of each item, and of each matched template's subcontract part
         info_cache: dict = {}
         items: list[ItemPrice] = []
@@ -312,6 +320,7 @@ class Pricing(AgentDefinition):
             private_docs[key_of("subcontract_items", tpl)] = cdocs
             items.append(ItemPrice(table="subcontract_items", item=tpl, item_label=tpl, uom=cdocs[0].get("uom"), lines=nos, basis="last", rate=rate, doc_count=len(used), flags=flags))
 
+        await ctx.plan_to(4)
         # 5. similar items for those with no history (the model only chooses from a shortlist; prices stay by code)
         nohist = [it for it in items if it.doc_count == 0 and it.table != "subcontract_items" and not private_docs.get(key_of(it.table, it.item))]
         if nohist:
