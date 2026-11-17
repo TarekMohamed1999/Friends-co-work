@@ -45,7 +45,7 @@ Price each breakdown line from the company's own purchase history and show the s
 | --- | --- | --- | --- |
 | `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, Supplier Quotation Item, by item, with supplier and date | None |
 | `search_web_prices` | Read, **optional, engineer-triggered** (FR-PRC-02) | A web search provider, by generic item name and unit only; results shown as "web price – check" with address, date and quote; never chosen automatically | None |
-| `get_price_list_rates` | Read | Price lists uploaded to the platform (FR-PRC-03..05) | None |
+| `get_price_list_rates` | Read | Price lists uploaded to the platform (FR-PRC-03..05); a list **counts even when older than the 2-month limit, with a visible "older than the limit" warning** (M-43) | None |
 | `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1), shown as a reference | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
@@ -63,7 +63,7 @@ A table of breakdown lines with rate, supplier, date, document link, alternative
 
 ## 9. Data sensitivity
 
-Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4. **The internet search (M-42) sends outside the platform only the generic item name and unit**, never the project, supplier, quantity or company data, and only when the engineer asks. Uploaded price lists contain supplier prices and are kept on the platform (not purged with run payloads) until deleted; their visibility is a setting to confirm.
+Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4. **The internet search (M-42) sends outside the platform only the generic item name and unit**, never the project, supplier, quantity or company data, and only when the engineer asks. Uploaded price lists contain supplier prices and are kept on the platform (not purged with run payloads) until deleted; they are **visible to the Tender team** and only the uploader or an admin can delete them (M-43).
 
 ## 10. Prompts
 
