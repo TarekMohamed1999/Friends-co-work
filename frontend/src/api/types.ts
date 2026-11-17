@@ -223,17 +223,15 @@ export interface MatchOutput {
 export const isMatchOutput = (o: unknown): o is MatchOutput =>
   !!o && Array.isArray((o as MatchOutput).templates) && Array.isArray((o as MatchOutput).lines) && Array.isArray((o as MatchOutput).no_template)
 
-export interface PriceDoc { source: string; doc: string; date: string | null; supplier: string | null; currency: string | null; rate: number; uom: string | null; rate_base: number | null; age_days: number | null; old: boolean; converted_currency: boolean; converted_unit: boolean; unconvertible: boolean }
 export interface ItemPrice {
   table: string
   item: string
   item_label: string
   uom: string | null
   lines: string[]
-  docs: PriceDoc[]
   basis: 'average' | 'last' | 'lowest' | 'manual'
   rate: number | null
-  rate_docs: string[]
+  doc_count: number // how many documents the rate rests on; the documents themselves are never sent to the browser
   flags: string[]
   similar: { item: string; item_label: string } | null
   manual: boolean

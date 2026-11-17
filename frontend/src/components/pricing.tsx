@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -17,7 +17,7 @@ const BASES: ItemPrice['basis'][] = ['average', 'last', 'lowest', 'manual']
 export function pricesCsv(items: ItemPrice[]): string {
   const q = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`
   return [['item', 'name', 'unit', 'rate', 'basis', 'documents', 'flags'].map(q).join(','),
-    ...items.map((i) => [i.item, i.item_label, i.uom, i.rate, i.basis, i.rate_docs.join(' '), i.flags.join('; ')].map(q).join(','))].join('\n')
+    ...items.map((i) => [i.item, i.item_label, i.uom, i.rate, i.basis, i.doc_count, i.flags.join('; ')].map(q).join(','))].join('\n')
 }
 
 /** T5's result: the rate of each item with the documents behind it. The engineer may switch a line to the last or the lowest price, or type a rate.
@@ -25,7 +25,6 @@ export function pricesCsv(items: ItemPrice[]): string {
 export function PricingResult({ runId, output, readOnly, onSaved }: { runId: string; output: PricingOutput; readOnly: boolean; onSaved?: () => void }) {
   const { t } = useTranslation()
   const [edits, setEdits] = useState<Record<string, Partial<ItemPrice>>>({})
-  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const items = useMemo(() => output.items.map((i) => ({ ...i, ...edits[i.table + i.item] })), [output.items, edits])
   const set = (i: ItemPrice, patch: Partial<ItemPrice>) => setEdits((e) => ({ ...e, [i.table + i.item]: { ...e[i.table + i.item], ...patch } }))
@@ -67,23 +66,7 @@ export function PricingResult({ runId, output, readOnly, onSaved }: { runId: str
                   <TableCell className="min-w-56 whitespace-normal">
                     <span dir="auto" className="font-medium">{i.item_label}</span> <span dir="ltr" className="text-xs text-muted-foreground">{i.item}</span>
                     {i.similar && <span className="block text-xs text-gold-text">{t('pricing.similar', { item: i.similar.item_label })}</span>}
-                    {i.docs.length > 0 && (
-                      <>
-                        <button type="button" aria-expanded={!!open[key]} className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-primary" onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
-                          {open[key] ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}{t('pricing.documents', { count: i.docs.length })}
-                        </button>
-                        {open[key] && (
-                          <ul className="mt-1 flex flex-col gap-1 text-xs">
-                            {i.docs.map((d) => (
-                              <li key={d.doc} className={d.old ? 'text-muted-foreground' : undefined}>
-                                <span dir="ltr">{d.source} {d.doc}</span> · {d.supplier ?? '—'} · <span dir="ltr">{d.date}</span> · <span dir="ltr">{d.rate} {d.currency ?? ''}</span>
-                                {d.old && <span className="ms-1 rounded bg-muted px-1">{t('pricing.old')}</span>}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    )}
+                    <span className="block text-xs text-muted-foreground">{t('pricing.documents', { count: i.doc_count })}</span>
                   </TableCell>
                   <TableCell dir="ltr" className="text-start whitespace-nowrap">{i.uom ?? '—'}</TableCell>
                   <TableCell className="whitespace-nowrap">

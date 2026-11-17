@@ -121,31 +121,28 @@ describe('BreakdownEditor', () => {
 })
 
 const price = (over: Partial<ItemPrice> = {}): ItemPrice => ({
-  table: 'material_items', item: 'CEM-1', item_label: 'Cement', uom: 'Bag', lines: ['1'], docs: [
-    { source: 'Purchase Invoice', doc: 'PINV-1', date: '2026-11-01', supplier: 'Acme', currency: 'EGP', rate: 100, uom: 'Bag', rate_base: 100, age_days: 16, old: false, converted_currency: false, converted_unit: false, unconvertible: false },
-    { source: 'Purchase Order', doc: 'PO-OLD', date: '2026-05-01', supplier: 'Gamma', currency: 'EGP', rate: 50, uom: 'Bag', rate_base: 50, age_days: 200, old: true, converted_currency: false, converted_unit: false, unconvertible: false }],
-  basis: 'average', rate: 100, rate_docs: ['PINV-1'], flags: ['currency converted'], similar: null, manual: false, ...over,
+  table: 'material_items', item: 'CEM-1', item_label: 'Cement', uom: 'Bag', lines: ['1'], basis: 'average', rate: 100, doc_count: 2, flags: ['currency converted'], similar: null, manual: false, ...over,
 })
 const pout = (items: ItemPrice[]): PricingOutput => ({ answer: 'x', items, base_currency: 'EGP', fx: { USD: 50 }, max_age_days: 60, warnings: [], written: false, note: 'No price is written to the ERP yet.' })
 
 describe('PricingResult', () => {
-  it('shows the rate with its documents, marks old prices, says nothing is written, and saves a changed basis', async () => {
+  it('shows only the rate, its basis, the document count and flags: never a supplier, document, date or individual price (M-57)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(200, { version: 2 }))
     vi.stubGlobal('fetch', fetchMock)
     const saved = vi.fn()
     renderWith(<PricingResult runId="r1" output={pout([price()])} readOnly={false} onSaved={saved} />)
     expect(screen.getByText('No price is written to the ERP yet.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '2 documents' }))
-    expect(screen.getByText('old')).toBeInTheDocument()
-    expect(screen.getByText(/PINV-1/)).toBeInTheDocument()
+    expect(screen.getByText('Based on 2 documents')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /documents/ })).toBeNull() // nothing to expand
+    expect(screen.queryByText(/PINV|Acme|supplier/i)).toBeNull()
     fireEvent.change(screen.getByLabelText('Price basis for Cement'), { target: { value: 'lowest' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(saved).toHaveBeenCalled())
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).output.items[0].basis).toBe('lowest')
   })
-  it('flags an item with no price and exports the prices as CSV', () => {
-    renderWith(<PricingResult runId="r1" output={pout([price({ docs: [], rate: null, rate_docs: [], flags: ['no history'] })])} readOnly={false} />)
+  it('flags an item with no price and exports the prices as CSV without any document names', () => {
+    renderWith(<PricingResult runId="r1" output={pout([price({ doc_count: 0, rate: null, flags: ['no history'] })])} readOnly={false} />)
     expect(screen.getByText('no history')).toBeInTheDocument()
-    expect(pricesCsv([price()])).toContain('"CEM-1","Cement","Bag","100","average","PINV-1","currency converted"')
+    expect(pricesCsv([price()])).toBe('"item","name","unit","rate","basis","documents","flags"\n"CEM-1","Cement","Bag","100","average","2","currency converted"')
   })
 })

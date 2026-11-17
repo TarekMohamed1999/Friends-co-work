@@ -53,6 +53,10 @@ class AgentDefinition:
         """Code checks run again on an output the user edited (e.g. title rules). May not call a model."""
         return output
 
+    async def after_edit_run(self, db, run, output: dict) -> dict:
+        """The same as `after_edit`, with the database and the run, for agents that must read private data to recheck (the pricing agent)."""
+        return self.after_edit(output)
+
     def postprocess(self, output: dict, prepared: list) -> dict:
         """Code checks on the validated output (e.g. evidence). May add fields; may not call a model."""
         return output

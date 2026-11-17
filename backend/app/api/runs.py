@@ -301,7 +301,7 @@ async def edit_output(run_id: str, body: OutputBody, user: User = Depends(curren
     if defn is None:
         raise err(404, "NotFound", "Agent not found")
     try:
-        clean = defn.after_edit(defn.output_schema.model_validate(body.output).model_dump())
+        clean = await defn.after_edit_run(db, run, defn.output_schema.model_validate(body.output).model_dump())
     except ValidationError:
         raise err(422, "ValidationError", "The edited result does not match the agent's format") from None
     version = await versions.edit(db, run, clean)

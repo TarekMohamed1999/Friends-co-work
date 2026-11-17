@@ -326,6 +326,15 @@ class RunOutput(Base, Row):
     reason: Mapped[str] = mapped_column(Enum("first", "correction", "answer", "edit", name="output_reason"), default="first")
 
 
+class RunPrivate(Base, Row):
+    """Data behind a result that no user may see: the purchase and contract prices of a pricing run (M-57). No API reads it."""
+    __tablename__ = "run_private"
+    __table_args__ = (UniqueConstraint("run_id", "key"),)
+    run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
+    key: Mapped[str] = mapped_column(String)
+    data: Mapped[dict | list | None] = mapped_column(NULLABLE_JSON)  # (P)
+
+
 class Feedback(Base, Row):
     __tablename__ = "feedback"
     run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")

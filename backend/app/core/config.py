@@ -20,6 +20,9 @@ class Config(BaseSettings):
     files_dir: Path = ROOT / ".run" / "files"
     bootstrap_erp_url: str = "http://127.0.0.1:3000"
     bootstrap_erp_host: str = "site1.local"
+    # the pricing agent's read-only ERP account (M-58): the one place the platform does not act as the signed-in user
+    pricing_erp_user: str = ""
+    pricing_erp_password: str = ""
     cookie_secure: bool = False
     otel_endpoint: str = ""
     sentry_dsn: str = ""

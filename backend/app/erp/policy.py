@@ -18,6 +18,7 @@ class Caller(enum.Enum):
     AGENT_TOOL = "agent_tool"  # read tools running inside a worker
     AUTH = "auth"  # login/logout/session info in the API
     EXECUTOR = "executor"  # the proposal executor: the only caller that may write
+    PRICE_READER = "price_reader"  # the pricing agent's read-only service account (M-58); built only in services/price_reader.py
 
 
 def _bad_docstatus(value) -> bool:

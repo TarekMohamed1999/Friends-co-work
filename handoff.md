@@ -2,7 +2,7 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 4 · **Code:** `backend/` 240 tests, `frontend/` 64 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 4 (plus the pricing reader change) · **Code:** `backend/` 244 tests, `frontend/` 64 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
 
@@ -11,7 +11,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 - **Day 4 is done (code, committed):**
   - **Child runs:** an agent can run another agent for the same user, with its own cost and audit; a child's question reaches the parent's page.
   - **T2 complete:** matches by code, asks when two templates fit, the model chooses only from the shortlist, proposes a template with a breakdown for lines with none (copied from the closest template, completed by the model, items mapped to existing ERP Items, titles from T3). A close but not identical item name is **offered, never taken**.
-  - **T5 pricing (`tender.pricing`), read and show:** purchase history by code, ages, currency rate the engineer confirms, unit conversion, average/last/lowest, similar items by the model; no price is written.
+  - **T5 pricing (`tender.pricing`), read and show:** reads purchases, exchange rates and **Approved Subcontractor Contract prices (M-55) with a read-only service account (M-58)**; the engineer sees **only the final rate, basis, document count and flags (M-57)**, never suppliers, documents, dates or individual prices (kept in `run_private`, server only); average/last/lowest/typed; similar items by the model; no price is written.
   - **Add all to Tender** (one `add_boq_lines` call after a confirmation; S13 passed), **package state**, **single-proposal edit**, ERP item picker API.
   - **BOQ review screen** with breakdown editor, per-line approval, Push approved and Add all, and the price view.
 - **Not done:** T1's PDF and scan path and the vision comparison (**another Claude session builds it**, files `pdf_tables.py`, `boq_sheet.py`, `boq_parser.py`, `ocr*`); T5's Subcontractor Contract reference; T6 pipeline and chat; golden-set report; user guide; the **browser check** of all new pages (Claude's browser cannot reach this VM). Tarek can try http://192.168.1.95:8200: agents Tender → BOQ breakdown engineer (paste lines; enabled for `cw-test@friends.test`) and BOQ pricing.
@@ -20,7 +20,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 ## Next steps
 
 1. **Day 5 (plan first, M-11):** T6 pipeline over child runs (T1 → T2 → T5), the "BOQ to Tender" card, then the Tender chat last (M-53); golden-set run and report (needs Tarek's BOQs); Arabic and phone smoke; user guide; merge the other session's T1 PDF/scan work and re-run all tests.
-2. **ERP team:** the test user now has Purchase User and **S18 passed live** (real engineers who use T5 need the same read access); still open: read access to UOM, a read method for contract rates per Item, and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)).
+2. **ERP admin (needed before T5 is used for real):** create the dedicated **read-only pricing reader account** (read on Purchase Invoice, Purchase Order, Supplier Quotation, Currency Exchange, Subcontractor Contract; no write role) and put it in `.env` as `CW_PRICING_ERP_USER` / `CW_PRICING_ERP_PASSWORD`. **Dev now uses `cw-test@friends.test` as that account**, so replace it, and then **remove Purchase User from `cw-test`** (engineers must not read purchases; while `cw-test` is both an engineer and the reader, "engineers cannot read purchases" cannot be tested live). Also open: read access to UOM and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)). Contract prices are tested only against mocks until the real account exists.
 3. **Tarek:** send golden-set BOQs with the engineer-approved result; try the review screen, breakdown editor, Push and Add all in a browser; tell Claude if close item names should ever be taken automatically (today: never).
 4. **Still open from Sprint 1:** Tarek's click-through and a Docker machine (Q1).
 
@@ -30,8 +30,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 | --- | --- | --- | --- |
 | 02 | Q25 | Acceptable cost per BOQ line and per BOQ | After the first full run |
 | 02 | Q20 | More golden-set BOQs (incl. PDF and scans) | Needed by day 5 |
-| — | — | ERP read access for real Tender engineers to purchasing documents and exchange rates; UOM | Before T5 is used for real |
-| — | — | ERP: contract rates per Item for the T5 subcontract reference | Optional |
+| — | — | The real read-only pricing reader account (M-58); UOM read access | Before T5 is used for real |
+| — | — | Confirm: contract price has no age limit but a flag, and only Approved contracts count (Tarek's "yes" answers read as agreeing) | Confirm |
 | 01 | Q1 | Docker test machine | Before go-live |
 | 01 | Q5 | Start date and working days | Confirm |
 | 02 | Q12, Q13 | Department lesson checks; lesson scope | Before the memory sprint (Sprint 3) |
@@ -39,7 +39,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 ## Risks to watch now
 
 - **Sprint 2 is too big for one week.** Cut line (doc 05 §14): Tender chat, phone polish, internet search and price lists. Not dropped: T6 pipeline, golden-set report.
-- **T5 cannot write prices until the new ERP method exists**, and needs purchasing read access for each user. The dev ERP's purchase history is all from 2024, so every price shows as "old" (no recent price) until newer documents exist.
+- **T5 cannot write prices until the new ERP method exists.** It holds a service credential that reads all purchasing and contract data (accepted, M-58); keep it read-only and rotate it. The dev ERP's purchase history is all from 2024, so every price shows as "old" (no recent price) until newer documents exist.
 - **Most breakdown items will need an item code:** in a live run almost none of the model's item names matched an ERP Item exactly (names are bilingual, the library is large), so the engineer picks from the nearest items. The ask-for-code flow is therefore the main work on the review screen; consider an item-synonym list after the golden set.
 - **Golden set is thin:** one sample BOQ with no engineer-approved result; T2/T3/T5 have only hard checks and mocks as tests.
 - **T2's ask-when-two-fit rule** (within 0.15 of the best score) is untuned; capped at 10 questions per run.

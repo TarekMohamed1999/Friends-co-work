@@ -503,8 +503,7 @@
     "basis": "Price basis",
     "flags": "Flags",
     "similar": "Price of a similar item: {{item}} (check it)",
-    "documents": "{{count}} documents",
-    "old": "old",
+    "documents": "Based on {{count}} documents",
     "manualRate": "Typed rate for {{item}}",
     "basisOf": "Price basis for {{item}}",
     "basisName": {
@@ -512,6 +511,7 @@
       "last": "Last",
       "lowest": "Lowest",
       "manual": "Typed by you"
-    }
+    },
+    "hidden": "The purchase and contract documents behind a rate are not shown."
   }
 }

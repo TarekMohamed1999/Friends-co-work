@@ -23,7 +23,7 @@ For the person who sets up the server. About 30 minutes. **This package has not 
    cp .env.example .env
    sed -i "s|^CW_SECRET_KEY=.*|CW_SECRET_KEY=$(openssl rand -base64 32)|" .env
    sed -i "s|^CW_DB_PASSWORD=.*|CW_DB_PASSWORD=$(openssl rand -hex 16)|" .env
-   nano .env        # set CW_DOMAIN, CW_BOOTSTRAP_ERP_URL, CW_OPENROUTER_API_KEY
+   nano .env        # set CW_DOMAIN, CW_BOOTSTRAP_ERP_URL, CW_OPENROUTER_API_KEY, and (for the pricing agent) CW_PRICING_ERP_USER / CW_PRICING_ERP_PASSWORD, a read-only ERP account
    ```
 
    Keep a copy of `.env` somewhere safe. If `CW_SECRET_KEY` is lost, everyone has to sign in again and the model key has to be entered again.

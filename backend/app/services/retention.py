@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import LlmCall, Message, ProposedAction, Run, RunFile, RunMessage, RunOutput, RunPlanItem, RunQuestion, ToolCall, UsageDaily
+from app.models import LlmCall, Message, ProposedAction, Run, RunFile, RunMessage, RunOutput, RunPlanItem, RunPrivate, RunQuestion, ToolCall, UsageDaily
 from app.services import audit
 from app.services import settings as settings_svc
 
@@ -30,6 +30,7 @@ async def purge(db: AsyncSession, now: datetime | None = None) -> dict:
     old_runs = select(Run.id).where(Run.created_at < cut)
     counts["runs"] = await _count(db, update(Run).where(Run.created_at < cut, (Run.input_fields.is_not(None)) | (Run.output.is_not(None)) | (Run.state.is_not(None)))
                                   .values(input_fields=None, output=None, state=None, summary=""))
+    counts["run_private"] = await _count(db, delete(RunPrivate).where(RunPrivate.run_id.in_(old_runs)))
     counts["llm_calls"] = await _count(db, update(LlmCall).where(LlmCall.run_id.in_(old_runs), (LlmCall.request_body.is_not(None)) | (LlmCall.response_body.is_not(None)))
                                        .values(request_body=None, response_body=None))
     counts["tool_calls"] = await _count(db, update(ToolCall).where(ToolCall.run_id.in_(old_runs), (ToolCall.args.is_not(None)) | (ToolCall.result.is_not(None)))
