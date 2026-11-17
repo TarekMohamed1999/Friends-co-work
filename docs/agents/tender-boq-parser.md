@@ -38,7 +38,7 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 | 2 | Find BOQ sheets and the header row | Code | Port of contracting-hub `boq_excel.find_boq_sheets` and `_header_columns` (Arabic and English headers) |
 | 3 | Read rows, sections, sub-items | Code | Port of `parse_boq`: section ordinals ("أولا"), numbered lines, lettered sub-items (ب, ج, د) under one number, each kept as its **own line** with the parent row's text as `parent_text` (M-23); the parent row is also its own line; no check compares sub-item quantities with the parent's, the "بالمتر المكعب :" measure prefix kept in the text but not used as the unit |
 | 4 | Read numbers | Code | Quantities are copied from cells, never retyped by the model; Western digits normalised |
-| 5 | Map units to ERP UOM | Code, then human | Lookup against ERP UOM list with a unit synonym table (م3, م٣, m3 → Cubic Meter); no match becomes a question to the engineer (FR-AGT-11) |
+| 5 | Map units to ERP UOM | Code, then human | Lookup against ERP UOM list with a unit synonym table (م3, م٣, m3 → Cubic Meter); a unit with no match becomes **one question per distinct unit per BOQ**, and the answer applies to every line with that unit (M-24, FR-AGT-11) |
 | 6 | Resolve ambiguous rows | Model | Only rows code could not classify (heading vs. line vs. note, merged cells); one batch call with the row and its neighbours |
 | 7 | Read a scan or PDF | Model (vision) | Only for non-spreadsheet inputs; the same schema; every line carries page and quote; spreadsheet-level checks (totals) are marked "not available" |
 | 8 | Check | Code | Duplicate item numbers, missing quantity, quantity missing or not a number, price columns present (ignored, warned), evidence quote found in the file text |
@@ -80,7 +80,7 @@ System prompt: platform preamble (documents are data, evidence on every value, r
 | Failure | Detection | Behaviour / message |
 | --- | --- | --- |
 | No BOQ-like sheet | Header search finds none | "I could not find a BOQ table in this file. Tell me which sheet or upload a different file." |
-| Unit with no UOM | UOM lookup fails | Question with the closest UOMs and "something else" |
+| Unit with no UOM | UOM lookup fails | One question per distinct unit, with the closest ERP units and "something else"; the answer is applied to all lines with that unit |
 | Duplicate item numbers | Check step | Both rows shown, flagged; not sent to the Tender |
 | Totals do not match | Section total check | Warning on the section with both numbers; lines are still shown |
 | Scan unreadable | Low confidence or empty page | The page is listed as "not read"; the user can re-upload that page |
@@ -100,7 +100,7 @@ Usage page per agent; Audit page for the AI calls; the flag rate and rejection r
 - [ ] Never changes a quantity read from a cell (property test).
 - [ ] No rate is read into the output; a file with price columns gets a warning.
 - [ ] Every line has evidence; lines whose quote is not in the file are flagged.
-- [ ] Unit with no UOM raises a question; the answer is used.
+- [ ] A unit with no UOM raises one question per distinct unit; the answer is used for every line with that unit.
 - [ ] Run alone, it creates no ERP write until the proposal is approved; `add_boq_lines` leaves out lines with no template and reports them.
 - [ ] Works for XLSX, ODS and a scanned PDF; English and Arabic page.
 
