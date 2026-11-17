@@ -48,7 +48,7 @@ No write tools; titles go to T4 after approval.
 
 ## 7. Human approval points
 
-A table of BOQ text, proposed title, unit, category, description and flags. The engineer edits any field. A title that fails a hard check (number missing, too long) cannot be approved until fixed.
+A table of BOQ text, proposed title, unit, category, description and flags. The engineer edits any field. A title that fails a hard check (number missing, too long) cannot be approved until fixed. After the engineer approves a row, the results screen has a **Push** button on that row, and a **Push approved** button for every approved row: these create the template(s) in the ERP (the pusher, T4, is these buttons, M-33; see [tender-template-pusher.md](tender-template-pusher.md)).
 
 ## 8. Model selection
 
