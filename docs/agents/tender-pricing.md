@@ -49,7 +49,7 @@ Price each breakdown line from the company's own purchase history and show the s
 | `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1), shown as a reference | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
-| `propose_set_rates` | Write proposal | `update_tender_resource_rates` (**a new contracting v1 method, an ERP change to be reviewed; it does not exist yet**) | Engineer approves |
+| `propose_set_rates` | Write proposal | `update_tender_resource_rates` (**a new contracting v1 method; it does not exist yet; specified in [erp/01-update-tender-resource-rates.md](../erp/01-update-tender-resource-rates.md)**; the platform converts to the base currency with the engineer-confirmed rate before sending) | Engineer approves |
 
 ## 7. Human approval points
 

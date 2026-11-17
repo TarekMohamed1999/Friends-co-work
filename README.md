@@ -13,6 +13,7 @@ Status: **Sprint 1 built** (platform skeleton: sign-in with ERP, departments, ag
 | 03 | [Technical Design: Sprint 1](docs/03-technical-design-sprint-1.md) | Architecture, block diagram, build plan, build notes |
 | 04 | [Problem Definition: Sprint 2](docs/04-problem-definition-sprint-2.md) | Tender agents |
 | 05 | [Technical Design: Sprint 2](docs/05-technical-design-sprint-2.md) | Pause and resume, versions, child runs, package approval, Tender agents |
+| — | [ERP method spec](docs/erp/01-update-tender-resource-rates.md) | New contracting API method for the pricing agent, for the ERP developer |
 | — | [Agent specs](docs/agents/) | One per agent: T1 [parser](docs/agents/tender-boq-parser.md), T2 [breakdown](docs/agents/tender-breakdown-engineer.md), T3 [summariser](docs/agents/tender-item-summariser.md), T4 [pusher](docs/agents/tender-template-pusher.md), T5 [pricing](docs/agents/tender-pricing.md), T6 [orchestrator](docs/agents/tender-orchestrator.md) |
 | — | [Install guide](deploy/INSTALL.md) | Production install with Docker Compose |
 
