@@ -19,6 +19,7 @@ MIME_KINDS = {
     "application/pdf": "pdf", "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "image/tiff": "tiff",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
     "application/vnd.ms-excel": "xls", "application/x-ole-storage": "xls", "application/CDFV2": "xls", "application/cdfv2": "xls",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
     "text/csv": "csv", "text/plain": "csv", "application/csv": "csv",
 }
 IMAGE_KINDS = {"jpeg", "png", "webp", "tiff"}
@@ -58,7 +59,7 @@ def sniff(head: bytes) -> tuple[str, str]:
     mime = magic.from_buffer(head, mime=True)
     kind = MIME_KINDS.get(mime)
     if kind is None:
-        raise IntakeError("UnsupportedFileType", "This file type is not supported. Use PDF, image (JPEG, PNG, WEBP, TIFF) or Excel/CSV.")
+        raise IntakeError("UnsupportedFileType", "This file type is not supported. Use PDF, image (JPEG, PNG, WEBP, TIFF), Excel, ODS or CSV.")
     return kind, mime
 
 
@@ -218,6 +219,24 @@ def _prepare_csv(path: Path) -> PreparedInput:
     return out
 
 
+def _prepare_ods(path: Path) -> PreparedInput:
+    from app.agents.departments.tender.sheets import SheetError, column_letter, read_sheets
+    try:
+        sheets = read_sheets(path, "ods")
+    except SheetError:
+        raise IntakeError("UnreadableFile", "The ODS file could not be read") from None
+    out = PreparedInput("ods", pages=len(sheets))
+    for sh in sheets:
+        rows = []
+        for number, values in sh.rows[:MAX_SHEET_ROWS]:
+            cells = [[f"{column_letter(i)}{number}", v] for i, raw in enumerate(values) if (v := _cell(raw)) is not None]
+            if cells:
+                rows.append(cells)
+        out.truncated = out.truncated or len(sh.rows) > MAX_SHEET_ROWS
+        out.tables[sh.name] = rows
+    return out
+
+
 def prepare(path: Path, kind: str, max_pages: int) -> PreparedInput:
     if kind == "pdf":
         return _prepare_pdf(path, max_pages)
@@ -227,6 +246,8 @@ def prepare(path: Path, kind: str, max_pages: int) -> PreparedInput:
         return _prepare_xlsx(path)
     if kind == "xls":
         return _prepare_xls(path)
+    if kind == "ods":
+        return _prepare_ods(path)
     if kind == "csv":
         return _prepare_csv(path)
     raise IntakeError("UnsupportedFileType", "This file type is not supported")

@@ -133,13 +133,36 @@ export interface RunQuestion {
   answer: string | null
   expires_at: string | null
 }
+export interface BoqLine {
+  boq_item_no: string
+  item_no: string
+  section: string
+  part: string
+  description: string
+  parent_text: string
+  unit_text: string | null
+  uom: string | null
+  quantity: number | null
+  evidence: { source: string; cell: string; quote: string }
+  qty_cell: string | null
+  problems: string[]
+}
+/** What the BOQ parser (T1) returns: lines read by code, with the cells they came from. */
+export interface BoqOutput {
+  sheet: string
+  lines: BoqLine[]
+  sections: { part: string; title: string; lines: number }[]
+  skipped: { row: number; kind: string; text: string }[]
+  units: { text: string; uom: string | null; how: 'matched' | 'asked' | 'none'; lines: number }[]
+  warnings: { type: string; message: string }[]
+}
 export interface RunSnapshot {
   id: string
   status: RunStatus
   question?: RunQuestion | null // the open question, when the run is waiting for the user
   questions?: RunQuestion[]
   summary: string
-  output: { answer?: string; facts?: Fact[]; not_found?: string[] } | null
+  output: { answer?: string; facts?: Fact[]; not_found?: string[] } & Partial<BoqOutput> | null
   error: { type: string; message: string } | null
   cost_usd: number
   model_id: string | null

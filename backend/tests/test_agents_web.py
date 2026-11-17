@@ -61,8 +61,9 @@ async def test_orchestrators_have_no_agent_page(client, dbs, seeded):
 async def test_admin_agents_list_has_only_agents(client, dbs, seeded):
     await login(client, dbs, "boss@friends.test", admin=True)
     rows = (await client.get("/api/v1/admin/agents")).json()
-    assert [r["slug"] for r in rows] == [AGENT]
-    assert rows[0]["department"] == "platform" and rows[0]["is_enabled"] is False
+    assert sorted(r["slug"] for r in rows) == [AGENT, "tender.boq_parser"]  # orchestrators are not listed
+    doc_check = next(r for r in rows if r["slug"] == AGENT)
+    assert doc_check["department"] == "platform" and doc_check["is_enabled"] is False
 
 
 async def test_web_app_fallback_serves_index_assets_and_not_the_api(client, tmp_path, monkeypatch):

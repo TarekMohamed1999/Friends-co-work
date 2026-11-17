@@ -19,6 +19,7 @@ class AgentDefinition:
     department: ClassVar[str]
     kind: ClassVar[str] = "agent"
     can_ask: ClassVar[bool] = False  # gets the ask_user tool: the run may pause for an answer (FR-AGT-11)
+    code_driven: ClassVar[bool] = False  # the agent is code, not a model loop: the engine calls run_code (a question replays the run)
     names: ClassVar[dict[str, str]]
     descriptions: ClassVar[dict[str, str]] = {"en": "", "ar": ""}
     required_capabilities: ClassVar[list[str]] = []
@@ -41,6 +42,10 @@ class AgentDefinition:
         """The user turn: the form values, then the prepared files as content parts."""
         text = "\n".join(f"{k}: {v}" for k, v in fields.items() if v not in (None, ""))
         return [{"role": "user", "content": [{"type": "text", "text": text}, *content_parts]}]
+
+    async def run_code(self, ctx) -> dict:
+        """Code-driven agents (T1 on spreadsheets): return the output. May raise RunPaused through ctx.ask_keyed."""
+        raise NotImplementedError
 
     def postprocess(self, output: dict, prepared: list) -> dict:
         """Code checks on the validated output (e.g. evidence). May add fields; may not call a model."""

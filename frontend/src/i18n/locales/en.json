@@ -368,5 +368,27 @@
       "provider_down": "The model provider is not reachable. Agent runs will fail.",
       "provider_errors": "More than 20% of model calls failed in the last hour."
     }
+  },
+  "boq": {
+    "units": "Units",
+    "noUnit": "no unit",
+    "unitLines": "{{count}} lines",
+    "asked": "you chose it",
+    "lines": "Lines ({{count}})",
+    "no": "No.",
+    "description": "Description",
+    "unit": "Unit",
+    "qty": "Quantity",
+    "source": "Cell",
+    "showAll": "Show all {{count}} lines",
+    "skipped": "Rows that are not lines ({{count}})",
+    "row": "Row {{n}}",
+    "kind": {
+      "section": "section",
+      "note": "note",
+      "total": "total",
+      "part": "part",
+      "title": "heading"
+    }
   }
 }

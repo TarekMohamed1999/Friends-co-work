@@ -166,7 +166,8 @@ async def answer(run_id: str, body: AnswerBody, request: Request, user: User = D
     else:
         raise err(422, "ValidationError", "Choose an option" + (" or write an answer" if q.allow_free_text else ""))
     claimed = (await db.execute(update(RunQuestion).where(RunQuestion.id == q.id, RunQuestion.status == "open")  # two clicks: one wins
-                                .values(status="answered", answer=text, answered_at=datetime.now(timezone.utc)).returning(RunQuestion.id))).first()
+                                .values(status="answered", answer=text, answer_value=chosen["value"] if chosen else text,
+                                        answered_at=datetime.now(timezone.utc)).returning(RunQuestion.id))).first()
     if claimed is None:
         raise err(409, "NoOpenQuestion", "This question was already answered")
     run.status = "queued"

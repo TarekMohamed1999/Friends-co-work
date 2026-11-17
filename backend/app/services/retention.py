@@ -39,7 +39,7 @@ async def purge(db: AsyncSession, now: datetime | None = None) -> dict:
     counts["messages"] = await _count(db, update(Message).where(Message.run_id.in_(old_runs), Message.content.is_not(None)).values(content=None))
 
     counts["questions"] = await _count(db, update(RunQuestion).where(RunQuestion.run_id.in_(old_runs), RunQuestion.question != "")
-                                       .values(question="", options=None, answer=None))
+                                       .values(question="", options=None, answer=None, answer_value=None))
     counts["run_messages"] = await _count(db, update(RunMessage).where(RunMessage.run_id.in_(old_runs), RunMessage.content.is_not(None)).values(content=None))
     counts["run_outputs"] = await _count(db, update(RunOutput).where(RunOutput.run_id.in_(old_runs), RunOutput.output.is_not(None)).values(output=None))
 

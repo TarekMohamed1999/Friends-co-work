@@ -19,6 +19,10 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+class RunPaused(Exception):
+    """A code-driven agent asked a question; the engine saves the pause and the run continues (replays) after the answer."""
+
+
 @dataclass
 class AgentContext:
     run_id: uuid.UUID
@@ -31,6 +35,8 @@ class AgentContext:
     seq: int = 0
     prepared: list = field(default_factory=list)  # PreparedInput list, kept for the evidence check
     pending_question: int | None = None  # seq of the question this turn stopped at (D18)
+    fields: dict = field(default_factory=dict)  # the form values of the run
+    files: list = field(default_factory=list)  # (path, kind, filename) of the uploaded files, for code-driven agents
     output: dict | None = None  # the validated, post-processed output of this turn
 
     # ---- named steps ------------------------------------------------------
@@ -91,7 +97,7 @@ class AgentContext:
         await run_events.publish(self.run_id, "proposal.created")
         return pid
 
-    async def ask(self, question: str, options: list[dict], allow_free_text: bool) -> bool:
+    async def ask(self, question: str, options: list[dict], allow_free_text: bool, key: str | None = None) -> bool:
         """Store a question for the user and mark this turn as waiting (FR-AGT-11). False if a question is already pending this turn."""
         if self.pending_question is not None:
             return False
@@ -99,7 +105,7 @@ class AgentContext:
             hours = int(await settings_svc.get(db, "question.expiry_hours"))
             last = (await db.execute(select(func.max(RunQuestion.seq)).where(RunQuestion.run_id == self.run_id))).scalar_one()
             seq = (last or 0) + 1
-            db.add(RunQuestion(run_id=self.run_id, seq=seq, question=question, options=options, allow_free_text=allow_free_text,
+            db.add(RunQuestion(run_id=self.run_id, seq=seq, key=key, question=question, options=options, allow_free_text=allow_free_text,
                                status="open", expires_at=_now() + timedelta(hours=hours)))
             db.add(RunMessage(run_id=self.run_id, role="agent", kind="question", content=question))
             audit.record(db, "question_asked", self.user_id, "run", self.run_id, after={"seq": seq})
@@ -107,6 +113,21 @@ class AgentContext:
         self.pending_question = seq
         await run_events.publish(self.run_id, "question.asked")
         return True
+
+    async def ask_keyed(self, key: str, question: str, options: list[dict], allow_free_text: bool = True) -> str:
+        """For code-driven agents: the user's answer to the question with this key. A new question pauses the run (RunPaused); when the
+        run replays after the answer, the same key returns the stored answer. Returns the chosen option's value, or the free text."""
+        async with cwdb.session_maker()() as db:
+            q = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == self.run_id, RunQuestion.key == key)
+                                  .order_by(RunQuestion.seq.desc()).limit(1))).scalar_one_or_none()
+            if q is not None and q.status == "answered":
+                return q.answer_value or q.answer or ""
+        if q is None or q.status != "open":
+            if not await self.ask(question.strip()[:500], options, allow_free_text, key=key):
+                raise RunPaused()
+        else:
+            self.pending_question = q.seq
+        raise RunPaused()
 
     async def replace_plan(self, items: list[dict]) -> None:
         async with cwdb.session_maker()() as db:

@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import registry
-from app.agents.context import AgentContext
+from app.agents.context import AgentContext, RunPaused
 from app.agents.tools import ask_user, update_plan
 from app.core import db as cwdb
 from app.core.config import get_config
@@ -152,10 +152,12 @@ async def _prepare(run_id: uuid.UUID, resume: bool) -> dict | None:
     """Load the run, mark it running and take a snapshot of everything the loop needs. None when the run is not ours to start."""
     async with cwdb.session_maker()() as db:
         run = await db.get(Run, run_id)
-        if run is None or run.status != "queued" or (resume and not run.state):
+        if run is None or run.status != "queued":
             return None
         agent, user = await db.get(Agent, run.agent_id), await db.get(User, run.user_id)
         defn = registry.get(agent.slug)
+        if resume and not run.state and not (defn is not None and defn.code_driven):  # a model run needs its saved input list
+            return None
         conn = await db.get(ModelConnection, agent.connection_id) if agent.connection_id else None
         files = list((await db.execute(select(RunFile).where(RunFile.run_id == run.id))).scalars())
         fields = dict(run.input_fields or {})
@@ -190,6 +192,8 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     actx.erp = ErpGateway(session.sid, Caller.AGENT_TOOL, read_methods=defn.erp_read_methods, write_methods=defn.erp_write_methods)
 
     parts: list[dict] = []
+    actx.fields = dict(p["fields"])
+    actx.files = [(Path(f.storage_path), Path(f.storage_path).suffix[1:], f.filename or "document") for f in p["files"]]
     async with actx.step("file_read", "Reading the uploaded file"):
         for f in p["files"]:
             prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))
@@ -202,6 +206,13 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
             await db.merge(f)
         await db.commit()
 
+    if defn.code_driven:  # no model loop: the agent's own code reads the file and may ask questions (a question replays the run)
+        try:
+            async with actx.step("other", "Reading the BOQ"):
+                actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
+        except RunPaused:
+            return None
+        return None
     model = build_model(conn, p["model_id"], p["agent_timeout"])
     can_ask = bool(getattr(defn, "can_ask", False))
     sdk_agent = SdkAgent(
@@ -238,9 +249,9 @@ async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, er
     async with maker() as db:
         run = await db.get(Run, run_id)
         elapsed = int((time.monotonic() - t0) * 1000)
-        if status == "completed" and actx.pending_question is not None and result is not None:
-            # waiting for the user: save the input list so the run can continue after the answer
-            run.status, run.state = "awaiting_input", result.to_input_list()
+        if status == "completed" and actx.pending_question is not None:
+            # waiting for the user: a model run saves its input list so it can continue; a code-driven run replays from the answers
+            run.status, run.state = "awaiting_input", (result.to_input_list() if result is not None else None)
             run.latency_ms = (run.latency_ms or 0) + elapsed
             await db.commit()
             await run_events.publish(run_id, "run.waiting")

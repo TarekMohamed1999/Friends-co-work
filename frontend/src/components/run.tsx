@@ -1,7 +1,8 @@
 import { Bot, CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { Fact, RunSnapshot } from '@/api/types'
+import type { BoqOutput, Fact, RunSnapshot } from '@/api/types'
+import { BoqResult } from '@/components/boq'
 import { RunFeedback } from '@/components/RunFeedback'
 import { ProposalCard } from '@/components/proposals'
 import { EmptyState, ErrorNote } from '@/components/states'
@@ -42,6 +43,7 @@ export function RunResult({ run }: { run: RunSnapshot | null }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>
+      {run.output.lines && <BoqResult output={run.output as BoqOutput} />}
       {facts.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('run.facts')}</h3>

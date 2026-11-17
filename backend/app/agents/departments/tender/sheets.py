@@ -10,9 +10,14 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
+from app.services.intake import IntakeError
 
-class SheetError(Exception):
-    pass
+
+class SheetError(IntakeError):
+    """A spreadsheet that cannot be read or has no BOQ: a plain message for the user, like any file problem."""
+
+    def __init__(self, message: str):
+        super().__init__("UnreadableFile", message)
 
 
 @dataclass

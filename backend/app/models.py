@@ -295,11 +295,13 @@ class RunQuestion(Base, Row):
     __table_args__ = (UniqueConstraint("run_id", "seq"), Index("ix_run_questions_run_status", "run_id", "status"))
     run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")
     seq: Mapped[int] = mapped_column(Integer)
+    key: Mapped[str | None] = mapped_column(String)  # code-driven agents find their answer again by this key when the run replays
     question: Mapped[str] = mapped_column(Text)  # (P)
     options: Mapped[list | None] = mapped_column(NULLABLE_JSON)  # (P) [{"label", "value"}]
     allow_free_text: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(Enum("open", "answered", "expired", name="question_status"), default="open")
-    answer: Mapped[str | None] = mapped_column(Text)  # (P)
+    answer: Mapped[str | None] = mapped_column(Text)  # (P) as shown to the user
+    answer_value: Mapped[str | None] = mapped_column(Text)  # (P) the chosen option's value, or the free text
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
