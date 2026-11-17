@@ -42,6 +42,7 @@ class AgentContext:
     model: object | None = None  # the SDK model of the agent (code-driven agents that call it with run_json)
     model_settings: object | None = None
     max_turns: int = 3
+    enc_token: bytes | None = None  # the user's encrypted ERP session, passed on to child runs
 
     # ---- code-driven agents: memo and model ---------------------------------
     def recall(self, key: str):
@@ -50,8 +51,9 @@ class AgentContext:
     def remember(self, key: str, value) -> None:
         self.memo[key] = value
 
-    async def run_json(self, instructions: str, text: str, schema):
-        """One model call with a structured answer, for a step of a code-driven agent. Goes through the same gateway, caps and audit as any call."""
+    async def run_json(self, instructions: str, text: "str | list[dict]", schema):
+        """One model call with a structured answer, for a step of a code-driven agent. Goes through the same gateway, caps and audit as any call.
+        `text` is a string, or a list of content parts (text and image_url) for pages read by a vision model."""
         from agents import Agent as SdkAgent
         from agents import Runner
         if self.model is None:
@@ -60,6 +62,18 @@ class AgentContext:
         res = await Runner.run(sdk, [{"role": "user", "content": text}], context=self, max_turns=self.max_turns)
         return res.final_output
 
+    async def run_child(self, slug: str, fields: dict, key: str | None = None) -> dict | None:
+        """Run another agent as a child run of this one and return its output (None when it ended without one). The child has its own cost,
+        audit and proposals. If it asks the user a question the question is shown on this run too; the answer goes back to the child when this
+        run replays. The child's id is kept in the memo, so a replay never starts it twice."""
+        from app.services import runs  # runs imports this module
+        key = key or f"child:{slug}"
+        children = self.memo.setdefault("children", {})
+        child_id = children.get(key)
+        if child_id is None:
+            child_id = str(await runs.create_child(self.run_id, slug, fields))
+            children[key] = child_id
+        return await runs.drive_child(self, uuid.UUID(child_id))
     # ---- named steps ------------------------------------------------------
     async def start_step(self, kind: str, label: str) -> int:
         self.seq += 1

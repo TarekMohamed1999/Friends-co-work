@@ -19,6 +19,7 @@ GROUPS = {
     "department": lambda: (Department.slug, Department.slug),
     "user": lambda: (User.erp_user, User.erp_user),
     "model": lambda: (LlmCall.model_id, LlmCall.model_id),
+    "parent": lambda: (func.coalesce(Run.parent_run_id, Run.id), func.coalesce(Run.parent_run_id, Run.id)),  # a package and all its child runs together
 }
 
 

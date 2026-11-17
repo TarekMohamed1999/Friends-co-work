@@ -105,6 +105,8 @@ def explain(e: BaseException) -> tuple[str, str, str]:
         return "failed", "bad_output", "The model did not return a valid answer"
     if isinstance(e, intake.IntakeError):
         return "failed", "file", e.message
+    if isinstance(e, ChildError):
+        return "failed", "child", e.message
     if isinstance(e, ErpError):
         if e.type in ("SessionExpired", "AuthenticationError"):
             return "failed", "erp_session", "Your ERP session expired. Sign in again and run the agent again"
@@ -136,6 +138,63 @@ async def create(db: AsyncSession, user: User, agent: Agent, fields: dict, uploa
             p.unlink(missing_ok=True)
         raise
     return run
+
+
+class ChildError(Exception):
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict) -> uuid.UUID:
+    """A run of another agent for the same user, started by a code-driven agent or the Tender pipeline (doc 05 C25). It has its own cost,
+    audit and proposals. The user must be allowed to run that agent; the check is made here, not trusted from the caller."""
+    async with cwdb.session_maker()() as db:
+        parent = await db.get(Run, parent_run_id)
+        user = await db.get(User, parent.user_id)
+        agent = (await db.execute(select(Agent).where(Agent.slug == slug))).scalar_one_or_none()
+        if agent is None or not agent.is_enabled or agent.connection_id is None or not agent.model_id:
+            raise ChildError(f"The agent {slug} is not switched on")
+        if not await authz.can(db, user, agent, "run"):
+            raise ChildError(f"You are not allowed to run the agent {slug}")
+        child = Run(agent_id=agent.id, department_id=agent.department_id, user_id=user.id, parent_run_id=parent.id, status="queued",
+                    input_fields=fields, fx_usd_egp=parent.fx_usd_egp)
+        db.add(child)
+        await db.commit()
+        return child.id
+
+
+async def drive_child(actx: AgentContext, child_id: uuid.UUID) -> dict | None:
+    """Run (or continue) a child inline until it ends or needs the user. A question of the child pauses the parent through `ask_keyed`."""
+    while True:
+        async with cwdb.session_maker()() as db:
+            child = await db.get(Run, child_id)
+            status = child.status
+            q_open = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == child_id, RunQuestion.status == "open")
+                                       .order_by(RunQuestion.seq.desc()).limit(1))).scalar_one_or_none()
+        if status == "queued":
+            await _drive(child_id, actx.enc_token, resume=False if not await _was_started(child_id) else True)
+            continue
+        if status == "awaiting_input" and q_open is not None:
+            # show the question on the parent; once it is answered, hand the answer to the child and go on
+            answer = await actx.ask_keyed(f"child:{child_id}:{q_open.seq}", q_open.question, q_open.options or [], q_open.allow_free_text)
+            async with cwdb.session_maker()() as db:
+                q = await db.get(RunQuestion, q_open.id)
+                q.status, q.answer, q.answer_value, q.answered_at = "answered", answer, answer, datetime.now(timezone.utc)
+                (await db.get(Run, child_id)).status = "queued"
+                await db.commit()
+            continue
+        if status in ("completed", "awaiting_approval"):
+            async with cwdb.session_maker()() as db:
+                return (await db.get(Run, child_id)).output
+        async with cwdb.session_maker()() as db:
+            child = await db.get(Run, child_id)
+            raise ChildError(child.error_message or f"The step {child.status}")
+
+
+async def _was_started(run_id: uuid.UUID) -> bool:
+    async with cwdb.session_maker()() as db:
+        return (await db.get(Run, run_id)).started_at is not None
 
 
 async def execute(run_id: uuid.UUID, enc_token: bytes) -> None:
@@ -196,6 +255,7 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     if session is None:
         raise ErpError("SessionExpired", "Your ERP session expired", 401)
     actx.erp = ErpGateway(session.sid, Caller.AGENT_TOOL, read_methods=defn.erp_read_methods, write_methods=defn.erp_write_methods)
+    actx.enc_token = enc_token
 
     parts: list[dict] = []
     actx.fields = dict(p["fields"])
