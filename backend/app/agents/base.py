@@ -38,6 +38,7 @@ class AgentDefinition:
     write_tools: ClassVar[list] = []
     erp_read_methods: ClassVar[set[str]] = set()
     erp_write_methods: ClassVar[set[str]] = set()
+    hidden: ClassVar[bool] = False  # an internal agent: no card on the department page, users never start it
     reads_files: ClassVar[bool] = True  # a model-loop agent normally gets its uploaded file as prompt content; the chat orchestrator only routes it and must not
     min_total_s: ClassVar[int] = 0  # an agent that runs other agents (the pipeline) needs a longer total budget than timeout x turns
 

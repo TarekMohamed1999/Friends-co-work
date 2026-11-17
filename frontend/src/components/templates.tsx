@@ -74,6 +74,13 @@ export function ConsistencyNote({ tpl, readOnly, onUndo }: { tpl: TitleLine; rea
   )
 }
 
+/** Which Inventory documents the agent based this breakdown on (titles only): the engineer can see where a suggestion came from (M-70). */
+export function ReferencesNote({ tpl }: { tpl: TitleLine }) {
+  const { t } = useTranslation()
+  if (!tpl.references || tpl.references.length === 0) return null
+  return <p className="text-xs text-muted-foreground"><span className="font-semibold">{t('inventory.basedOn')}:</span> <span dir="auto">{tpl.references.map((r) => r.title).join(' · ')}</span></p>
+}
+
 /** The field that says an item is in the ERP: shown on the item once its template was created, with the template's name. */
 export function SentField({ name }: { name: string }) {
   const { t } = useTranslation()
@@ -134,6 +141,7 @@ export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, on
               {l.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
               {l.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
               {dirtyLine && <span className="block text-xs text-muted-foreground">{t('templates.saveToCheck')}</span>}
+              {l.decision === 'new' && <ReferencesNote tpl={l} />}
               {l.decision === 'new' && !sent && <ConsistencyNote tpl={l} readOnly={readOnly} onUndo={() => onEdit(l.boq_item_no, { breakdown: l.breakdown_before ?? l.breakdown, breakdown_before: null, consistency: null, approved: false })} />}
               {l.decision === 'new' && <BreakdownEditor lines={l.breakdown} readOnly={readOnly || sent} onChange={(b) => onEdit(l.boq_item_no, { breakdown: b, approved: false })} />}
             </li>

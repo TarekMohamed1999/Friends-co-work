@@ -189,6 +189,7 @@ export interface TitleLine {
   approved: boolean
   style?: 'self' | 'subcontract' | ''
   breakdown: BreakdownLine[]
+  references?: { id: string; title: string; doc_type: string }[] // Inventory documents the breakdown was based on: titles only
   breakdown_before?: BreakdownLine[] | null // the breakdown before the consistency reviewer changed it: Undo restores it
   consistency?: { cluster: string[]; changes: { action: 'add_from' | 'set_qty' | 'replace_with' | 'remove'; table?: string; item_label?: string; from?: string | number | null; to?: string | number | null; reason: string }[]; note: string; refused?: string[] } | null
 }
@@ -343,3 +344,10 @@ export interface ChatMessage {
   runs?: { run_id: string; agent: string; name_en: string; name_ar: string; status: string }[]
 }
 export interface ChatConversation { id: string; title: string; messages: ChatMessage[] }
+
+export interface InventoryDoc {
+  id: string; title: string; doc_type: string; source: 'upload' | 'run'; status: 'queued' | 'indexing' | 'ready' | 'failed'; error: string | null; enabled: boolean
+  filename: string | null; chunk_count: number; price_rows: number; notes: string; uploader: string | null; created_at: string | null
+  supplier: string | null; currency: string | null; list_date: string | null; bad_rows: number
+}
+export interface InventoryList { documents: InventoryDoc[]; counts: Record<string, number>; types: string[]; enabled: boolean }

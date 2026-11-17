@@ -33,6 +33,10 @@ A step you are not allowed to run is shown as "left out"; if a step fails, the s
 
 The **Chat** tab understands plain words. Ask "what can you do?", or attach a BOQ and say "price this": the chat starts the right agent for you and shows a card to open the run. It can also tell you how a run is going. It never shows prices and never changes the ERP; what it starts is your own run, and you approve everything as usual. If it says it is not switched on, ask the administrator.
 
+## The Inventory tab
+
+Open **Inventory** in the Tender tab and add whatever is relevant to your work: price lists, previous projects' breakdowns, rate analyses, specifications, supplier quotations. Choose the **type** of each document (and, for a price list, the supplier). The agents find the relevant passages themselves when they run: the breakdown agent shows **"Based on: …"** on an item, and the pricing agent uses price lists as a price source (a list counts even when older than two months, with a flag). The Inventory also keeps **the templates you approved and pushed**, so later runs learn from them; you can turn off or delete any entry. Scanned PDFs are not read yet.
+
 ## Using one agent alone
 
 The other cards in the Tender tab run a single step: **BOQ parser**, **BOQ breakdown engineer** (paste lines or use a parser run), **BOQ pricing**, **Template titles**. Use them to redo one step.

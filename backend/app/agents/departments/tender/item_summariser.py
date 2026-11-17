@@ -64,6 +64,7 @@ class TitleLine(BaseModel):
     existing_template: str | None
     approved: bool = False
     style: str = ""  # self | subcontract: how this item's breakdown was built, chosen by the engineer for this item (M-66)
+    references: list[dict] = []  # the Inventory documents the breakdown was based on {id, title, doc_type}: titles only (M-70)
     breakdown_before: list[BreakdownLine] | None = None  # the breakdown before the consistency reviewer changed it, for Undo (M-69)
     consistency: dict | None = None  # {cluster: [item nos], changes: [{action, table, item_label, from, to, reason}], note, refused}
     breakdown: list[BreakdownLine] = []  # empty: a name-only template is created (T2 fills this in, day 4)

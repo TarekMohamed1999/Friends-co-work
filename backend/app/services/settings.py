@@ -28,6 +28,8 @@ DEFAULTS: dict[str, object] = {
     "scan.ocr_url": None,  # base URL of the OCR server, e.g. http://localhost:8080
     "scan.ocr_model": None,  # model name to send to the OCR server (optional)
     "scan.min_confidence": 0.8,  # a model-read quantity below this is flagged "check this quantity"
+    "inventory.enabled": True,  # the Inventory tab and the librarian agent
+    "inventory.embedding_model": "openai/text-embedding-3-small",  # 1536 dimensions; another size needs a new column and a reindex (M-70)
     "budget.alert_pct": 80,
     "session.idle_hours": 8,
     "branding.logo_path": None,

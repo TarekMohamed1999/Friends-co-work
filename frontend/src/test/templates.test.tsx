@@ -149,3 +149,11 @@ describe('ConsistencyNote', () => {
     expect(screen.queryByRole('button', { name: 'Undo these changes' })).toBeNull()
   })
 })
+
+describe('ReferencesNote', () => {
+  it('names the Inventory documents a breakdown was based on', () => {
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1', { references: [{ id: 'd1', title: 'Tower B breakdown', doc_type: 'project_breakdown' }] })])} />)
+    expect(screen.getByText('Based on:')).toBeInTheDocument()
+    expect(screen.getByText('Tower B breakdown')).toBeInTheDocument()
+  })
+})

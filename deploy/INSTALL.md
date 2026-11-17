@@ -86,3 +86,8 @@ docker compose start api worker
 
 - The optional observability stack (Langfuse traces, a GlitchTip server). Error reporting works if you point `CW_SENTRY_DSN` at an existing GlitchTip or Sentry and install the `observability` extra (`uv sync --extra observability`; in Docker, add `--extra observability` to both `uv sync` lines of `Dockerfile.api`).
 - Email alerts. Alerts are banners for administrators for now.
+
+
+## Inventory (embeddings)
+
+The Inventory tab (M-70) stores passages with embeddings in Postgres, so the Postgres image must include the `vector` extension: the compose file uses `pgvector/pgvector:pg16` (a plain `postgres:16` volume keeps working: the migration runs `CREATE EXTENSION IF NOT EXISTS vector`, which needs this image). After the first start, the administrator opens Admin > Agents, switches on **Inventory indexer** (and the **Tender assistant**) with a model connection, and checks Admin > Settings for the embedding model (`openai/text-embedding-3-small`, 1536 dimensions). The embedding calls go through the same gateway as every model call: zero retention, caps and usage reporting apply.

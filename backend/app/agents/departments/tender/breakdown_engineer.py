@@ -12,6 +12,7 @@ from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import breakdown as bd
 from app.agents.departments.tender import item_rag
+from app.agents.departments.tender import librarian
 from app.agents.departments.tender.consistency import ConsistencyReviewer
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, read_templates
 from app.agents.departments.tender.item_map import map_item
@@ -75,7 +76,7 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-5"
+    prompt_version = "t2-6"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
@@ -115,7 +116,7 @@ class BreakdownEngineer(AgentDefinition):
         ctx.remember("choices", out)
         return out
 
-    async def _suggest_one(self, ctx: AgentContext, ln: SourceLine, have: list[dict], style: str | None, examples: list[dict]) -> list[dict]:
+    async def _suggest_one(self, ctx: AgentContext, ln: SourceLine, have: list[dict], style: str | None, examples: list[dict], refs: list[dict] | None = None) -> list[dict]:
         """Model knowledge for one item: what the copied breakdown lacks, or the whole breakdown when no similar template exists. [{table, item_name, qty}].
         One call per item, so the page can show each item as it is done; the answer is kept in the memo, so a replay does not pay again."""
         key = f"suggest:{ln.no}"
@@ -123,7 +124,7 @@ class BreakdownEngineer(AgentDefinition):
         if saved is not None:
             return saved
         instructions = bd.HEAD + "\n\n" + bd.suggest_rules(bool(style))
-        res = await ctx.run_json(instructions, bd.suggest_prompt([(1, ln.text, ln.parent_text, have, style, examples)]), bd.Suggestions)
+        res = await ctx.run_json(instructions, bd.suggest_prompt([(1, ln.text, ln.parent_text, have, style, examples, refs or [])]), bd.Suggestions)
         out: list[dict] = []
         for r in res.rows:
             if r.row == 1:
@@ -131,7 +132,7 @@ class BreakdownEngineer(AgentDefinition):
         ctx.remember(key, out)
         return out
 
-    async def _breakdown_for(self, ctx: AgentContext, ln: SourceLine, m, style: str, item_cache: dict, read_cache: dict, gaps: set[str]) -> list[dict]:
+    async def _breakdown_for(self, ctx: AgentContext, ln: SourceLine, m, style: str, item_cache: dict, read_cache: dict, gaps: set[str], references: list[dict]) -> list[dict]:
         """One item's breakdown. The style leans it, it does not fix it: the closest existing templates built the same way are read to learn the balance between the parts (M-66);
         a close one lends its breakdown; the model completes it; every suggested item is mapped to a real ERP Item or searched with the item retrieval (M-63)."""
         examples: list[dict] = []
@@ -150,7 +151,9 @@ class BreakdownEngineer(AgentDefinition):
             examples.append({"name": c.template_name, "style": style, "score": c.score,
                              "lines": [{"table": h["table"], "item": h["item"], "item_label": names.get(h["item"], h["item"]), "qty_per_unit": h["qty_per_unit"]} for h in have]})
         copied = [dict(x) | {"source": f"similar template: {examples[0]['name'][:80]}"} for x in examples[0]["lines"]] if examples and examples[0]["score"] >= SIMILAR else []
-        suggestions = await self._suggest_one(ctx, ln, copied, style, examples)
+        pack = (await librarian.Librarian().find(ctx, [librarian.Task(f"bd:{ln.no}", ln.source, f"A breakdown is being built for this item (style: {style}).")], list(librarian.BREAKDOWN_TYPES)))[f"bd:{ln.no}"]
+        references.extend(pack["sources"])
+        suggestions = await self._suggest_one(ctx, ln, copied, style, examples, pack["snippets"])
         mapped = [await map_item(ctx.erp, s["item_name"], item_cache, s["table"]) for s in suggestions]
         wants: dict[str, item_rag.Want] = {}
         for s, mi in zip(suggestions, mapped):
@@ -276,7 +279,9 @@ class BreakdownEngineer(AgentDefinition):
                     tl = titles.get(ln.no)
                     d = (tl.model_dump() if tl else {"boq_item_no": ln.no, "source_text": ln.text, "template_name": "", "description": "", "uom": ln.uom, "category": None, "numbers": [],
                                                       "problems": ["the model gave no title"], "hints": [], "blocked": True, "duplicates": [], "decision": "new", "existing_template": None})
-                    d["breakdown"] = await self._breakdown_for(ctx, ln, matches[ln.no], style, item_cache, read_cache, gaps)
+                    refs: list[dict] = []
+                    d["breakdown"] = await self._breakdown_for(ctx, ln, matches[ln.no], style, item_cache, read_cache, gaps, refs)
+                    d["references"] = refs
                     d["style"] = style
                     done[ln.no] = recheck(d)
                 ctx.remember("done_items", done)

@@ -78,6 +78,8 @@ class GatewayTransport(httpx.AsyncBaseTransport):
             data = json.loads(raw)
         except ValueError:
             data = {"raw": raw[:2000].decode("utf-8", "replace")}
+        if isinstance(data, dict) and isinstance(data.get("data"), list) and data["data"] and isinstance(data["data"][0], dict) and "embedding" in data["data"][0]:
+            data = {**{k: v for k, v in data.items() if k != "data"}, "data": f"{len(data['data'])} embeddings of {len(data['data'][0]['embedding'])} numbers"}  # the vectors are not stored in the call log
         usage = (data.get("usage") or {}) if isinstance(data, dict) else {}
         in_tok, out_tok = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
         cached = int(((usage.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0)

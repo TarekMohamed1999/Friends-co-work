@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
+from app.agents.departments.tender import librarian
 from app.agents.departments.tender import pricing as pr
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, search_items
 from app.agents.registry import register
@@ -206,7 +207,8 @@ class Pricing(AgentDefinition):
         for d in raw:
             age = pr.age_days(pr.parse_date(d["date"]), today)
             unit = pr.convert_unit(d["rate"], d["uom"], info["stock_uom"], info["stock_uom"], info["factors"])
-            doc = dict(d, age_days=age, old=age is None or age > max_age, rate_base=None, converted_currency=bool(d["currency"] and d["currency"] != base),
+            listed = d["source"] == "Price list"  # a price list counts even when it is older than the limit, with a flag (M-43)
+            doc = dict(d, age_days=age, old=False if listed else (age is None or age > max_age), listed_old=listed and (age is None or age > max_age), rate_base=None, converted_currency=bool(d["currency"] and d["currency"] != base),
                        converted_unit=bool(unit and unit[1]), unconvertible=unit is None)
             cur_rate = fx.get(d["currency"] or base)
             if unit is not None and cur_rate:
@@ -269,9 +271,12 @@ class Pricing(AgentDefinition):
             for (_t, code) in wanted:
                 if code not in stored["items"]:
                     stored["items"][code] = await self._history(reader, code, ctx)
+            lists = await librarian.price_rows(ctx, [(code, names.get(code) or w["label"]) for (_t, code), w in wanted.items()])  # the company's own price lists (M-43)
+            for code, extra_rows in lists.items():
+                stored["items"][code] = stored["items"].get(code, []) + extra_rows
             stored["contracts"] = await self._contracts(reader, list(templates), ctx)
             await private.put(db, ctx.run_id, PRIVATE_RAW, stored)
-            counts = {s: sum(1 for docs in stored["items"].values() for d in docs if d["source"] == s) for s, _f, _c in pr.SOURCES}
+            counts = {s: sum(1 for docs in stored["items"].values() for d in docs if d["source"] == s) for s, _f, _c in pr.SOURCES} | {"Price list": sum(1 for docs in stored["items"].values() for d in docs if d["source"] == "Price list")}
             audit.record(db, "price_lookup", ctx.user_id, "run", ctx.run_id,
                          after={"items": len(wanted), "templates": len(templates), "documents": counts, "contracts": sum(len(v) for v in stored["contracts"].values())})
             await db.commit()  # counts only: no price, supplier or document is ever written to the audit log
@@ -280,7 +285,7 @@ class Pricing(AgentDefinition):
         await ctx.plan_to(2)
         # 3. the engineer confirms today's rate for each foreign currency a recent price needs
         fx: dict[str, float] = {base: 1.0}
-        fresh = lambda d: (lambda a: a is not None and a <= max_age)(pr.age_days(pr.parse_date(d["date"]), today))  # noqa: E731
+        fresh = lambda d: d["source"] == "Price list" or (lambda a: a is not None and a <= max_age)(pr.age_days(pr.parse_date(d["date"]), today))  # noqa: E731
         for cur in sorted({d["currency"] for docs in raw.values() for d in docs if d["currency"] and d["currency"] != base and fresh(d) and d["rate"] > 0}):
             try:
                 today_rate = float(await reader.read_method(FX_METHOD, from_currency=cur, to_currency=base) or 0)

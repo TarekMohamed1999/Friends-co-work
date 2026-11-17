@@ -20,6 +20,7 @@ from app.api import (
     chat,
     erp_items,
     health,
+    inventory,
     me,
     proposals,
     runs,
@@ -50,6 +51,7 @@ app.include_router(me.router)
 app.include_router(agents.router)
 app.include_router(runs.router)
 app.include_router(chat.router)
+app.include_router(inventory.router)
 app.include_router(proposals.router)
 app.include_router(erp_items.router)
 app.include_router(admin_agents.router)

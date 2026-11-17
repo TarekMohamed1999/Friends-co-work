@@ -58,6 +58,10 @@ def flags_for(docs: list[dict], rate: float | None) -> list[str]:
         out.append("no history")
     elif not usable:
         out.append("no recent price")
+    if any(d.get("source") == "Price list" for d in usable):
+        out.append("price list")
+    if any(d.get("listed_old") for d in usable):
+        out.append("price list is older than the limit")
     if any(d.get("converted_currency") for d in usable):
         out.append("currency converted")
     if any(d.get("converted_unit") for d in usable):

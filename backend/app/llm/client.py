@@ -19,5 +19,11 @@ def build_client(conn: ModelConnection, timeout_s: float = 120, inner: httpx.Asy
     )
 
 
+async def embed(conn: ModelConnection, model_id: str, texts: list[str], timeout_s: float = 120, inner: httpx.AsyncBaseTransport | None = None) -> list[list[float]]:
+    """Embeddings of the texts, through the same gateway as every model call (zero retention, caps, recording). Needs a run context."""
+    res = await build_client(conn, timeout_s, inner).embeddings.create(model=model_id, input=texts)
+    return [list(d.embedding) for d in sorted(res.data, key=lambda d: d.index)]
+
+
 def build_model(conn: ModelConnection, model_id: str, timeout_s: float = 120, inner: httpx.AsyncBaseTransport | None = None):
     return OpenAIChatCompletionsModel(model=model_id, openai_client=build_client(conn, timeout_s, inner))

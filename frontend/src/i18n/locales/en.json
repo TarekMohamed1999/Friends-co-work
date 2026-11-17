@@ -64,7 +64,8 @@
       "agents": "Agents",
       "chat": "Chat",
       "runs": "Runs",
-      "approvals": "Approvals"
+      "approvals": "Approvals",
+      "inventory": "Inventory"
     },
     "noAgentsTitle": "Agents are coming soon",
     "noAgentsText": "This tab is ready. When an agent for this department is switched on, it appears here as a card.",
@@ -610,5 +611,44 @@
       "replace_with": "Replaced",
       "remove": "Removed"
     }
+  },
+  "inventory": {
+    "title": "Inventory",
+    "hint": "Reference documents for this department: price lists, previous projects' breakdowns, specifications. Agents find the relevant ones themselves when they run.",
+    "off": "The Inventory is not switched on yet. Ask the administrator.",
+    "add": "Add a document",
+    "docType": "Type",
+    "docTitle": "Title (optional)",
+    "supplier": "Supplier (optional)",
+    "file": "File (Excel, ODS, CSV or PDF)",
+    "notes": "Notes (optional)",
+    "upload": "Upload",
+    "emptyTitle": "Nothing here yet",
+    "emptyText": "Add a price list or a previous project's breakdown, and the agents will use it.",
+    "disable": "Turn off",
+    "enable": "Turn on",
+    "disabled": "turned off",
+    "delete": "Delete {{title}}",
+    "confirmDelete": "Confirm delete",
+    "fromRun": "From an approved push",
+    "passages": "{{count}} passages",
+    "priceRows": "{{count}} price rows",
+    "badRows": "{{count}} rows could not be read and were skipped.",
+    "status": {
+      "queued": "Waiting",
+      "indexing": "Reading",
+      "ready": "Ready",
+      "failed": "Not indexed"
+    },
+    "type": {
+      "price_list": "Price lists",
+      "project_breakdown": "Previous projects' breakdowns",
+      "rate_analysis": "Rate analyses",
+      "specification": "Specifications",
+      "supplier_quotation": "Supplier quotations",
+      "other": "Other",
+      "approved_breakdown": "From approved runs"
+    },
+    "basedOn": "Based on"
   }
 }

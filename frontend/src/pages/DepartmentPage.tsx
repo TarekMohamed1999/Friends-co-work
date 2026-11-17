@@ -5,12 +5,14 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import type { AgentCard } from '@/api/types'
 import { ChatPanel } from '@/components/chat-panel'
+import { InventoryPanel } from '@/components/inventory-panel'
 import { ApprovalsList } from '@/pages/ApprovalsPage'
 import { EmptyState, ErrorNote, LetterBadge, PageHeader } from '@/components/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { useDepartmentPage, useDepartmentRuns } from '@/hooks/queries'
 import { pick } from '@/i18n'
+import { useSession } from '@/session/SessionContext'
 import { cn } from '@/lib/utils'
 
 export function AccessChip({ card }: { card: Pick<AgentCard, 'can_run' | 'can_approve'> }) {
@@ -80,6 +82,7 @@ export default function DepartmentPage() {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const { data, isLoading, error } = useDepartmentPage(dept)
+  const { me } = useSession()
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t('common.wait')}</p>
   if (error || !data) {
@@ -96,7 +99,7 @@ export default function DepartmentPage() {
       </div>
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'agents' ? {} : { tab: v })}>
         <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b bg-transparent p-0">
-          {['agents', 'chat', 'runs', 'approvals'].map((k) => (
+          {['agents', 'chat', 'runs', 'inventory', 'approvals'].map((k) => (
             <TabsTrigger key={k} value={k} className="min-h-11 flex-none rounded-none border-b-2 border-transparent px-4 data-[state=active]:border-gold data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none">
               {t(`departments.tab.${k}`)}
             </TabsTrigger>
@@ -115,6 +118,7 @@ export default function DepartmentPage() {
           <ChatPanel dept={dept} enabled={data.chat_enabled} ready={data.chat_ready ?? false} />
         </TabsContent>
         <TabsContent value="runs" className="pt-6"><RunsList dept={dept} /></TabsContent>
+        <TabsContent value="inventory" className="pt-6"><InventoryPanel dept={dept} isAdmin={!!me?.is_admin} userName={me?.full_name} /></TabsContent>
         <TabsContent value="approvals" className="pt-6"><ApprovalsList department={dept} /></TabsContent>
       </Tabs>
     </div>

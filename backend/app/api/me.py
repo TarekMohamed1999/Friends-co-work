@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents import registry
 from app.api.deps import current_user, err
 from app.core.db import get_db
 from app.models import Agent, AgentGrant, Department, User
@@ -44,6 +45,9 @@ async def department_page(slug: str, user: User = Depends(current_user), db: Asy
     grants = {g.agent_id: g for g in (await db.execute(select(AgentGrant).where(AgentGrant.user_id == user.id))).scalars()}
     cards = []
     for a in agents:
+        _d = registry.get(a.slug)
+        if _d is not None and _d.hidden:
+            continue
         g = grants.get(a.id)
         cards.append({"slug": a.slug, "name_en": a.name_en, "name_ar": a.name_ar, "description_en": a.description_en,
                       "description_ar": a.description_ar, "can_run": bool(g and (g.can_run or g.can_approve)),

@@ -42,6 +42,7 @@ class AgentContext:
     memo: dict = field(default_factory=dict)  # code-driven agents: results kept across a question, so a replay does not pay for them again
     model: object | None = None  # the SDK model of the agent (code-driven agents that call it with run_json)
     model_settings: object | None = None
+    conn: object | None = None  # the agent's model connection (for embeddings)
     max_turns: int = 3
     enc_token: bytes | None = None  # the user's encrypted ERP session, passed on to child runs
 
@@ -51,6 +52,18 @@ class AgentContext:
 
     def remember(self, key: str, value) -> None:
         self.memo[key] = value
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embeddings of the texts with the Inventory's embedding model, through the gateway, in batches (cost and audit belong to this run)."""
+        from app.llm import client
+        if self.conn is None:
+            raise RuntimeError("this agent has no model connection")
+        async with cwdb.session_maker()() as db:
+            model = await settings_svc.get(db, "inventory.embedding_model")
+        out: list[list[float]] = []
+        for i in range(0, len(texts), 64):
+            out.extend(await client.embed(self.conn, model, texts[i:i + 64]))
+        return out
 
     async def run_json(self, instructions: str, text: "str | list[dict]", schema):
         """One model call with a structured answer, for a step of a code-driven agent. Goes through the same gateway, caps and audit as any call.

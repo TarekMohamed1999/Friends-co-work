@@ -49,7 +49,7 @@ async def _runnable_agents(db, user, department_id) -> list[Agent]:
     """The department's agents that are switched on and that this user may run."""
     rows = (await db.execute(select(Agent).where(Agent.department_id == department_id, Agent.kind == "agent", Agent.is_enabled.is_(True),
                                                  Agent.connection_id.is_not(None)).order_by(Agent.slug))).scalars().all()
-    return [a for a in rows if a.model_id and await authz.can(db, user, a, "run")]
+    return [a for a in rows if a.model_id and not (registry.get(a.slug) and registry.get(a.slug).hidden) and await authz.can(db, user, a, "run")]
 
 
 async def agents_overview(db, user, department_id, language: str) -> list[dict]:

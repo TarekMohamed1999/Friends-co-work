@@ -40,7 +40,7 @@ async def _run_for(db: AsyncSession, user: User, run_id: str) -> Run:
 async def start_run(slug: str, request: Request, agent: Agent = Depends(require_grant("run")), user: User = Depends(current_user),
                     db: AsyncSession = Depends(get_db)):
     defn = registry.get(slug)
-    if agent.kind != "agent" or defn is None:
+    if agent.kind != "agent" or defn is None or defn.hidden:
         raise err(404, "NotFound", "Agent not found")
     if not agent.is_enabled or agent.connection_id is None or not agent.model_id:
         raise err(409, "AgentDisabled", "This agent is not switched on yet")
@@ -315,15 +315,30 @@ async def edit_output(run_id: str, body: OutputBody, user: User = Depends(curren
 
 
 @router.post("/runs/{run_id}/package/approve")
-async def approve_package(run_id: str, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+async def approve_package(run_id: str, request: Request, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
     """Approve all of a run's package proposals in order; stops at the first failure and reports what ran (flow 4.3)."""
     from app.services import proposals
     try:
-        return await proposals.approve_package(db, user, s.sid, uuid.UUID(run_id))
+        result = await proposals.approve_package(db, user, s.sid, uuid.UUID(run_id))
+        await _learn_from_push(request, db, user, run_id)
+        return result
     except ValueError:
         raise err(404, "NotFound", "Package not found") from None
     except proposals.ProposalError as e:
         raise err(e.status, e.type, e.message) from None
+
+
+async def _learn_from_push(request: Request, db: AsyncSession, user: User, run_id: str) -> None:
+    """After approved templates were created in the ERP, store them in the Inventory as precedents (M-70). Never breaks the push."""
+    from app.services import inventory as inv
+    try:
+        queued = await inv.record_precedents(db, user, uuid.UUID(run_id))
+        await db.commit()
+        token = request.cookies.get(get_config().session_cookie, "")
+        for r in queued:
+            await queue.enqueue("execute_run", str(r.id), encrypt(token))
+    except Exception:  # a precedent is a convenience: the push itself already succeeded
+        await db.rollback()
 
 
 class PushBody(BaseModel):
@@ -355,7 +370,7 @@ async def push_preview(run_id: str, body: PushBody, user: User = Depends(current
 
 
 @router.post("/runs/{run_id}/push")
-async def push_templates(run_id: str, body: PushBody, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+async def push_templates(run_id: str, body: PushBody, request: Request, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
     """Create the chosen templates in the ERP after the engineer's confirmation. A blocked template stops the whole push (nothing is written)."""
     from app.services import proposals, push
     if not body.confirmed:
@@ -372,6 +387,7 @@ async def push_templates(run_id: str, body: PushBody, user: User = Depends(curre
     except proposals.ProposalError as e:
         raise err(e.status, e.type, e.message) from None
     await run_events.publish(uuid.UUID(run_id), "proposal.decided")
+    await _learn_from_push(request, db, user, run_id)
     return {**result, "plan": push.public(planned)}
 
 

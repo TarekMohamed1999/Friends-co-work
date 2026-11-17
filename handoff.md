@@ -33,6 +33,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Consistency reviewer (M-69, built, not run live):** an internal reviewer inside T2 makes similar proposed items' breakdowns near-similar after the per-item loop, lists every change with its reason on the item and keeps the original for Undo (prompt `t2-5`). Quality on real BOQs not measured.
 
+- **Inventory, librarian, precedents, price lists (M-70, built, not run live):** new **Inventory** tab (typed documents, indexing with embeddings in pgvector), an internal **librarian** that finds relevant passages for T2 ("Based on" on items) and price list rows for T5, and **precedents** from approved pushes. **Admin must switch on the Inventory indexer in Admin > Agents with a connection and model** (the embedding model `openai/text-embedding-3-small` must be reachable through that connection with zero retention: not yet verified), and production Postgres needs the pgvector image (compose updated). Migration 0005 runs on restart. Scans are not indexed yet.
+
 ## Next steps
 
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.

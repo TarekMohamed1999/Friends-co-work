@@ -22,7 +22,11 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy import Text as _Text
+from sqlalchemy import cast as _cast
+from sqlalchemy import type_coerce as _coerce
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.types import UserDefinedType
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -42,6 +46,32 @@ class Row:
 
 def fk(table: str, nullable: bool = False, ondelete: str | None = None):
     return mapped_column(UUID(as_uuid=True), ForeignKey(f"{table}.id", ondelete=ondelete), nullable=nullable)
+
+
+EMBED_DIM = 1536  # the size of the embedding model's vectors (text-embedding-3-small); another size needs a new column and a reindex
+
+
+class Vector(UserDefinedType):
+    """A pgvector column without the pgvector package: sent as text and cast, read back as text."""
+    cache_ok = True
+
+    def __init__(self, dim: int = EMBED_DIM):
+        self.dim = dim
+
+    def get_col_spec(self, **kw) -> str:
+        return f"vector({self.dim})"
+
+    def bind_processor(self, dialect):
+        return lambda v: None if v is None else "[" + ",".join(f"{x:.7g}" for x in v) + "]"
+
+    def bind_expression(self, bindvalue):
+        return _cast(_cast(bindvalue, _Text), self)
+
+    def column_expression(self, col):
+        return _coerce(_cast(col, _Text), self)
+
+    def result_processor(self, dialect, coltype):
+        return lambda v: None if v is None else [float(x) for x in v.strip("[]").split(",") if x]
 
 
 USD = Numeric(12, 6)
@@ -324,6 +354,49 @@ class RunOutput(Base, Row):
     version: Mapped[int] = mapped_column(Integer)
     output: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # (P)
     reason: Mapped[str] = mapped_column(Enum("first", "correction", "answer", "edit", name="output_reason"), default="first")
+
+
+class InventoryDocument(Base, Row):
+    """A document in a department's Inventory (reference material the librarian agent can find, M-70). Not memory: it never changes an agent's rules."""
+    __tablename__ = "inventory_documents"
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    user_id: Mapped[uuid.UUID | None] = fk("users", nullable=True)  # who uploaded it, or whose approved push created it
+    doc_type: Mapped[str] = mapped_column(String)  # price_list | project_breakdown | rate_analysis | specification | supplier_quotation | other | approved_breakdown
+    title: Mapped[str] = mapped_column(String)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String, default="upload")  # upload | run (an engineer-approved push)
+    status: Mapped[str] = mapped_column(String, default="queued")  # queued | indexing | ready | failed
+    error: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    filename: Mapped[str | None] = mapped_column(String)  # (P)
+    storage_path: Mapped[str | None] = mapped_column(String)  # (P)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    price_rows: Mapped[int] = mapped_column(Integer, default=0)
+    index_model: Mapped[str | None] = mapped_column(String)
+    meta: Mapped[dict | None] = mapped_column(NULLABLE_JSON)  # supplier, project, list date, currency; for a run precedent the run and the item
+
+
+class InventoryChunk(Base, Row):
+    __tablename__ = "inventory_chunks"
+    document_id: Mapped[uuid.UUID] = fk("inventory_documents", ondelete="CASCADE")
+    seq: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)  # (P)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    model: Mapped[str | None] = mapped_column(String)
+
+
+class InventoryPrice(Base, Row):
+    """One row of a price list: what the pricing agent can use as a source (M-43: counts even when older than the age limit, with a flag)."""
+    __tablename__ = "inventory_prices"
+    document_id: Mapped[uuid.UUID] = fk("inventory_documents", ondelete="CASCADE")
+    item_name: Mapped[str] = mapped_column(String)
+    unit: Mapped[str | None] = mapped_column(String)
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 4))
+    currency: Mapped[str | None] = mapped_column(String)
+    supplier: Mapped[str | None] = mapped_column(String)
+    list_date: Mapped[str | None] = mapped_column(String)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    model: Mapped[str | None] = mapped_column(String)
 
 
 class RunPrivate(Base, Row):

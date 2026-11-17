@@ -67,6 +67,7 @@ export const api = {
   postForm: <T>(path: string, data: FormData) => request<T>(path, { method: 'POST', body: data }),
   put: <T>(path: string, data?: unknown) => request<T>(path, { method: 'PUT', body: JSON.stringify(data ?? {}) }),
   patch: <T>(path: string, data?: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(data ?? {}) }),
+  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }
 
 export const V1 = '/api/v1'

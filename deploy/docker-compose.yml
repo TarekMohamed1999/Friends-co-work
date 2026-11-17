@@ -60,7 +60,7 @@ services:
       start_period: 40s
 
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16  # Postgres 16 with the vector extension the Inventory needs (M-70)
     restart: unless-stopped
     environment:
       POSTGRES_USER: cw

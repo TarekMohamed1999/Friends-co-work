@@ -63,6 +63,8 @@ The agent is code-driven, so the platform writes its to-do list: the agent decla
 
 ## 7. Human approval points
 
+**Price lists (M-43, M-70):** the librarian finds rows of the Inventory's price lists and quotations that are the same item (embedding search, a model judges by number); they become price documents of source "Price list", kept private. A list counts even when older than the limit, flagged "price list is older than the limit"; the user sees only the final rate, the count and flags.
+
 **What the engineer sees (M-57):** per breakdown item only the final rate, its basis (average, last, lowest, typed), how many documents it rests on and flags (no history, no recent price, converted). **Never** a supplier, document name, date, individual price or old reference price. The documents and prices behind a rate are kept on the server, visible to nobody in the platform, and are purged with the other payloads. **Reads (M-58):** all price reads use the dedicated read-only service account, not the user's session; the agent and the platform audit record that the lookup happened, not the prices.
 
 A table of breakdown lines with rate, basis and flags; the engineer picks another basis or types a rate by hand before approving. Until the new ERP method exists the agent shows and exports prices but writes none.

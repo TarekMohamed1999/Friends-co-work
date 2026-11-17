@@ -26,6 +26,9 @@ async def env():
     if not await conn.fetchval("select 1 from pg_database where datname='cw_test'"):
         await conn.execute("create database cw_test")
     await conn.close()
+    tc = await asyncpg.connect("postgresql://cw@127.0.0.1:5440/cw_test")
+    await tc.execute("create extension if not exists vector")  # the Inventory's embeddings (pgvector)
+    await tc.close()
     async with cwdb.engine().begin() as c:
         await c.run_sync(Base.metadata.drop_all)
         await c.run_sync(Base.metadata.create_all)

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ItemPrice, MatchLine, RunProposal, TitleLine } from '@/api/types'
 import { BreakdownEditor, PARTS } from '@/components/breakdown'
 import { PriceCell } from '@/components/pricing'
-import { ConsistencyNote, PushState, SentField } from '@/components/templates'
+import { ConsistencyNote, PushState, ReferencesNote, SentField } from '@/components/templates'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -99,6 +99,7 @@ export function LineCard({ line, tpl, prices, readOnly, locked, dirtyTpl, push, 
         {sent && <SentField name={push!.result_name ?? ''} />}
         {line.problems.map((p, i) => <span key={i} className="block text-xs text-gold-text">{p}</span>)}
         {tpl?.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
+        {tpl && <ReferencesNote tpl={tpl} />}
         {tpl && !sent && <ConsistencyNote tpl={tpl} readOnly={readOnly} onUndo={() => onTpl({ breakdown: tpl.breakdown_before ?? tpl.breakdown, breakdown_before: null, consistency: null, approved: false })} />}
         {tpl?.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
         {dirtyTpl && <span className="block text-xs text-muted-foreground">{t('templates.saveToCheck')}</span>}
