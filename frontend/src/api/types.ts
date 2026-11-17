@@ -322,3 +322,7 @@ export interface AdminAgentDetail {
   max_turns: number
   run_cost_cap_usd: number
 }
+
+export interface PackageStep { agent: string; label: string; run_id: string | null; status: 'done' | 'failed' | 'left_out' | 'skipped'; message: string | null }
+export interface PackageOutput { answer: string; tender: string; steps: PackageStep[]; counts: Record<string, number>; warnings: { type: string; message: string }[] }
+export const isPackageOutput = (o: unknown): o is PackageOutput => !!o && Array.isArray((o as PackageOutput).steps) && 'counts' in (o as object) && 'tender' in (o as object)

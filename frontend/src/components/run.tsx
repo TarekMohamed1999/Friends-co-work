@@ -1,9 +1,10 @@
 import { Bot, CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { isMatchOutput, isPricingOutput, isTitleOutput, type BoqOutput, type Fact, type MatchOutput, type PricingOutput, type RunOutput, type RunSnapshot, type TitleOutput } from '@/api/types'
+import { isMatchOutput, isPackageOutput, isPricingOutput, isTitleOutput, type BoqOutput, type Fact, type MatchOutput, type PackageOutput, type PricingOutput, type RunOutput, type RunSnapshot, type TitleOutput } from '@/api/types'
 import { BoqResult } from '@/components/boq'
 import { RunFeedback } from '@/components/RunFeedback'
+import { PackageView } from '@/components/package'
 import { PricingResult } from '@/components/pricing'
 import { ReviewScreen } from '@/components/review'
 import { TitleResult } from '@/components/templates'
@@ -51,7 +52,8 @@ export function RunResult({ run, output, readOnly = false, onChanged }: { run: R
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>
-      {isMatchOutput(out) ? <ReviewScreen run={run} output={out as MatchOutput} readOnly={frozen} onSaved={onChanged} />
+      {isPackageOutput(out) ? <PackageView output={out as PackageOutput} onChanged={onChanged} />
+        : isMatchOutput(out) ? <ReviewScreen run={run} output={out as MatchOutput} readOnly={frozen} onSaved={onChanged} />
         : isPricingOutput(out) ? <PricingResult runId={run.id} output={out as PricingOutput} readOnly={frozen} onSaved={onChanged} />
         : isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={frozen} onSaved={onChanged} proposals={run.proposals} />
         : out.lines ? <BoqResult output={out as unknown as BoqOutput} /> : null}

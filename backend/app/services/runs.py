@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import nullcontext
 import logging
+import shutil
 import time
 import uuid
 from datetime import datetime, timezone
@@ -147,7 +148,11 @@ class ChildError(Exception):
         self.message = message
 
 
-async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict) -> uuid.UUID:
+class ChildUnavailable(ChildError):
+    """The agent is not switched on, or the user may not run it: the pipeline leaves that step out instead of failing."""
+
+
+async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict, share_files: bool = False) -> uuid.UUID:
     """A run of another agent for the same user, started by a code-driven agent or the Tender pipeline (doc 05 C25). It has its own cost,
     audit and proposals. The user must be allowed to run that agent; the check is made here, not trusted from the caller."""
     async with cwdb.session_maker()() as db:
@@ -155,12 +160,22 @@ async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict) -> uui
         user = await db.get(User, parent.user_id)
         agent = (await db.execute(select(Agent).where(Agent.slug == slug))).scalar_one_or_none()
         if agent is None or not agent.is_enabled or agent.connection_id is None or not agent.model_id:
-            raise ChildError(f"The agent {slug} is not switched on")
+            raise ChildUnavailable(f"The agent {slug} is not switched on")
         if not await authz.can(db, user, agent, "run"):
-            raise ChildError(f"You are not allowed to run the agent {slug}")
+            raise ChildUnavailable(f"You are not allowed to run the agent {slug}")
         child = Run(agent_id=agent.id, department_id=agent.department_id, user_id=user.id, parent_run_id=parent.id, status="queued",
                     input_fields=fields, fx_usd_egp=parent.fx_usd_egp)
         db.add(child)
+        await db.flush()
+        if share_files:  # the parent's uploads are copied, so a purge of one run never removes the other's file
+            folder = files_dir(child.id)
+            folder.mkdir(parents=True, exist_ok=True)
+            for f in (await db.execute(select(RunFile).where(RunFile.run_id == parent.id))).scalars():
+                if not f.storage_path or not Path(f.storage_path).exists():
+                    continue
+                target = folder / Path(f.storage_path).name
+                shutil.copy2(f.storage_path, target)
+                db.add(RunFile(run_id=child.id, filename=f.filename, mime=f.mime, size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, storage_path=str(target)))
         await db.commit()
         return child.id
 
@@ -168,6 +183,7 @@ async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict) -> uui
 async def drive_child(actx: AgentContext, child_id: uuid.UUID) -> dict | None:
     """Run (or continue) a child inline until it ends or needs the user. A question of the child pauses the parent through `ask_keyed`."""
     while True:
+        await _check_cancel(actx.run_id)  # a cancelled pipeline stops between its steps
         async with cwdb.session_maker()() as db:
             child = await db.get(Run, child_id)
             status = child.status
@@ -242,7 +258,7 @@ async def _prepare(run_id: uuid.UUID, resume: bool, correction: str | None = Non
         await db.commit()
         return dict(correction=correction, old_proposals=old_proposals, step_seq=step_seq, defn=defn, conn=conn, files=files, fields=fields, can_approve=can_approve, values=values, state=state, answer=answer,
                     agent_id=agent.id, department_id=agent.department_id, user_id=user.id, language=user.language, cap=agent.run_cost_cap_usd,
-                    timeout=agent.timeout_s * agent.max_turns, max_turns=agent.max_turns, model_id=agent.model_id,
+                    timeout=defn.budget_s(agent.timeout_s, agent.max_turns) if defn is not None else agent.timeout_s * agent.max_turns, max_turns=agent.max_turns, model_id=agent.model_id,
                     temperature=agent.temperature, max_tokens=agent.max_output_tokens, agent_timeout=agent.timeout_s)
 
 

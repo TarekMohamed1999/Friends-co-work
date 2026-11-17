@@ -1,6 +1,6 @@
 # Agent Spec: Tender — T6 Tender orchestrator
 
-Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54) · Slug `tender.orchestrator` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54) · Slug `tender.boq_to_tender` for the pipeline (built Sprint 2 day 5); `tender.orchestrator` stays the department chat (not yet built) · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
 
 ## 1. Purpose
 

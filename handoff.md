@@ -2,7 +2,7 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 4 (plus the pricing reader change) · **Code:** `backend/` 253 tests, `frontend/` 67 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-17 · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
 
@@ -23,9 +23,11 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Usage page per agent, per model and per task, with time spent per run (FR-USE-06, PRD 1.13; done in code, not committed, not checked in a browser):** `GET /admin/usage` got `agent`/`model` filters, new `GET /admin/usage/tasks` (one row per run, `duration_ms` from the run's active time); page `/admin/usage` has three tables with click-to-filter. Backend usage tests pass (8); frontend `package.test.tsx` has 2 failing tests that are not from this change (other session's work).
 
+- **Day 5, built and committed (not yet run live):** the **BOQ to Tender pipeline** (agent `tender.boq_to_tender`: T1 → T2 → T5 as child runs, file copied, steps left out or stopped with a clear message, 1-hour budget), its **package screen** and highlighted card on the Tender tab, the **pipeline golden-set runner** (`python -m app.eval tender.pipeline ...`), and the **user guide** in English and Arabic ([06](docs/06-user-guide-tender.md), [ar](docs/06-user-guide-tender.ar.md)). To use it: enable `tender.boq_to_tender` in Admin > Agents (same model connection) and grant it to the Tender users. **Blocked:** the live run needs the `cw-test` password (resetting it was refused, so Claude cannot run it) and gives the first cost per line (Q25). Tender chat: not started (optional, M-62).
+
 ## Next steps
 
-1. **Day 5 (plan first, M-11):** T6 pipeline over child runs (T1 → T2 → T5), the "BOQ to Tender" card, then the Tender chat last (M-53); golden-set run and report (needs Tarek's BOQs); Arabic and phone smoke; user guide; merge the other session's T1 PDF/scan work and re-run all tests.
+1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.
 2. **ERP admin (needed before T5 is used for real):** create the dedicated **read-only pricing reader account** (read on Purchase Invoice, Purchase Order, Supplier Quotation, Currency Exchange, Subcontractor Contract; no write role) and put it in `.env` as `CW_PRICING_ERP_USER` / `CW_PRICING_ERP_PASSWORD`. **Dev now uses `cw-test@friends.test` as that account**, so replace it, and then **remove Purchase User from `cw-test`** (engineers must not read purchases; while `cw-test` is both an engineer and the reader, "engineers cannot read purchases" cannot be tested live). Also open: read access to UOM and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)). Contract prices are tested only against mocks until the real account exists.
 3. **Tarek:** send golden-set BOQs with the engineer-approved result; try the review screen, breakdown editor, Push and Add all in a browser; tell Claude if close item names should ever be taken automatically (today: never).
 4. **Still open from Sprint 1:** Tarek's click-through and a Docker machine (Q1).

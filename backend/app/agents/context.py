@@ -63,7 +63,7 @@ class AgentContext:
         res = await Runner.run(sdk, [{"role": "user", "content": text}], context=self, max_turns=self.max_turns)
         return res.final_output
 
-    async def run_child(self, slug: str, fields: dict, key: str | None = None) -> dict | None:
+    async def run_child(self, slug: str, fields: dict, key: str | None = None, share_files: bool = False) -> dict | None:
         """Run another agent as a child run of this one and return its output (None when it ended without one). The child has its own cost,
         audit and proposals. If it asks the user a question the question is shown on this run too; the answer goes back to the child when this
         run replays. The child's id is kept in the memo, so a replay never starts it twice."""
@@ -72,7 +72,7 @@ class AgentContext:
         children = self.memo.setdefault("children", {})
         child_id = children.get(key)
         if child_id is None:
-            child_id = str(await runs.create_child(self.run_id, slug, fields))
+            child_id = str(await runs.create_child(self.run_id, slug, fields, share_files))
             children[key] = child_id
         return await runs.drive_child(self, uuid.UUID(child_id))
     # ---- named steps ------------------------------------------------------

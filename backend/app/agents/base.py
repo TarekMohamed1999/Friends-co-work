@@ -38,6 +38,11 @@ class AgentDefinition:
     write_tools: ClassVar[list] = []
     erp_read_methods: ClassVar[set[str]] = set()
     erp_write_methods: ClassVar[set[str]] = set()
+    min_total_s: ClassVar[int] = 0  # an agent that runs other agents (the pipeline) needs a longer total budget than timeout x turns
+
+    def budget_s(self, timeout_s: int, max_turns: int) -> int:
+        """The seconds a whole run may take: the agent's setting, or the agent's own floor when that is longer. The reaper uses the same number."""
+        return max(timeout_s * max_turns, self.min_total_s)
 
     def plan_steps(self, ctx) -> list[str]:
         """Code-driven agents: the to-do list the user sees, in the user's language. The agent calls `ctx.plan_to(i)` as each step starts;

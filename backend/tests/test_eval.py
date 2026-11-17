@@ -60,3 +60,13 @@ def test_files_without_an_expected_set_or_that_cannot_be_read_are_listed_not_sco
 def test_cli_usage_message(capsys):
     assert ev.main(["wrong.agent", "x"]) == 1
     assert "usage" in capsys.readouterr().out
+
+
+def test_pipeline_report_numbers_and_template_accuracy():
+    from app import eval_pipeline as ep
+    pkg = {"counts": {"lines": 4, "matched": 3}, "steps": [{"agent": "tender.boq_parser", "status": "done", "run_id": "a"}, {"agent": "tender.pricing", "status": "left_out", "run_id": None, "message": "no"}]}
+    s = ep.summarise(pkg, {"a": {"cost_usd": "0.02", "model_id": "m"}}, 12.34, 2)
+    assert s["cost_usd"] == 0.02 and s["cost_per_line_usd"] == 0.005 and s["seconds"] == 12.3 and s["questions_auto_answered"] == 2
+    assert s["steps"][1]["status"] == "left_out"
+    acc = ep.template_accuracy([{"boq_item_no": "1", "template": "A"}, {"boq_item_no": "2", "template": "X"}, {"boq_item_no": "3", "template": None}], {"1": "A", "2": "B", "3": "C"})
+    assert (acc["correct"], acc["accuracy"], acc["wrong"], acc["not_matched"]) == (1, 1 / 3, ["2"], ["3"])

@@ -80,7 +80,8 @@
     "canRunApprove": "You can run and approve",
     "canRun": "You can run",
     "noAccess": "No access",
-    "open": "Open"
+    "open": "Open",
+    "startHere": "Start here"
   },
   "agent": {
     "back": "{{dept}} agents",
@@ -550,5 +551,23 @@
       "manual": "Typed by you"
     },
     "hidden": "The purchase and contract documents behind a rate are not shown."
+  },
+  "package": {
+    "steps": "Pipeline steps",
+    "status": {
+      "done": "Done",
+      "failed": "Stopped here",
+      "left_out": "Left out: you cannot run this agent",
+      "skipped": "Not run"
+    },
+    "count": {
+      "lines": "BOQ lines",
+      "matched": "Have a template",
+      "to_propose": "Templates proposed",
+      "priced": "Items priced",
+      "no_price": "Items with no price"
+    },
+    "tender": "Tender: {{tender}}",
+    "rerun": "Fix the cause and start the package again; the steps that finished stay available."
   }
 }

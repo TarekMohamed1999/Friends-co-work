@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from app.agents import registry
 from app.core import db as cwdb
 from app.models import Agent, Run, RunQuestion
 from app.services import audit, run_events
@@ -21,7 +22,8 @@ async def reap_stuck_runs(now: datetime | None = None) -> list:
     async with cwdb.session_maker()() as db:
         rows = (await db.execute(select(Run, Agent).join(Agent, Agent.id == Run.agent_id).where(Run.status == "running"))).all()
         for run, agent in rows:
-            limit = timedelta(seconds=agent.timeout_s * agent.max_turns + REAP_MARGIN_S)
+            defn = registry.get(agent.slug)
+            limit = timedelta(seconds=(defn.budget_s(agent.timeout_s, agent.max_turns) if defn is not None else agent.timeout_s * agent.max_turns) + REAP_MARGIN_S)
             if run.started_at is None or now - run.started_at <= limit:
                 continue
             run.status, run.error_type = "failed", "orphaned"

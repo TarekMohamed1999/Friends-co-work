@@ -1,0 +1,42 @@
+# User guide: the Tender tab
+
+For Tender engineers. Arabic version: [06-user-guide-tender.ar.md](06-user-guide-tender.ar.md). Nov 17, 2026 · Sprint 2.
+
+## What it does for you
+
+You give it a client's BOQ. It reads every line, finds the Work Item Template that already exists for it (or proposes a new one with a breakdown into materials, labour, subcontract and equipment), and prices the items from the company's recent purchases and contracts. **You review and approve; nothing is written to the ERP until you confirm.**
+
+## The quick way: "BOQ to Tender"
+
+1. Open the **Tender** tab and choose **BOQ to Tender** (the highlighted card).
+2. Upload the BOQ (Excel, ODS, CSV, PDF or a photo/scan). Add the Tender name if you already have it, for example `TND-2026-00001`. Press **Run**.
+3. Watch the step line across the top: reading the BOQ, matching templates and preparing breakdowns, pricing. If the agent needs a decision (two templates fit, a unit is unclear, a foreign currency rate), a question card appears: answer it and the run goes on.
+4. Review the package (below). Approve what is right, fix what is not.
+5. **Push approved** creates the templates you approved (after a confirmation that lists exactly what will be created). **Add all to Tender** puts every BOQ line that now has a template on the Tender, in one step, after a second confirmation.
+
+A step you are not allowed to run is shown as "left out"; if a step fails, the steps before it stay available and the page says why.
+
+## Reviewing the package
+
+- **Each BOQ line** shows the template found. A line with a close but not identical match is **offered, never taken**: pick it yourself or choose another.
+- **A new template is a card per work item**: the title, the BOQ text, the unit, then four sections, **Materials, Labour, Subcontract, Equipment**, each with its lines, quantity per unit and where the line came from ("similar template", "model knowledge, check"). Edit a quantity, remove a line or add one to that section.
+- **A red line with "no item found in the ERP"** blocks the push. Pick one of the nearest items, or type the code of an item that exists. The agents never create Items.
+- **Tick the lines you approve**, or use **Approve all without flags**: it ticks only the clean lines, so your time goes to the flagged ones. Save before you push.
+- **Prices**: for each item you see **only the final rate**, how it was chosen (average by default, or last, lowest, or a rate you type) and flags such as "no recent price" or "currency converted". You do not see suppliers, documents or the individual prices behind a rate: that is by design. Prices older than 2 months are not used. Subcontract rates come from approved subcontract contracts.
+- Templates are created at **rate 0**: prices belong to the Tender, not the template.
+
+## Using one agent alone
+
+The other cards in the Tender tab run a single step: **BOQ parser**, **BOQ breakdown engineer** (paste lines or use a parser run), **BOQ pricing**, **Template titles**. Use them to redo one step.
+
+## Correcting a result
+
+On any agent page you can type a correction in the chat ("line 5 is a wall, not a slab"); the agent redoes its answer and keeps the earlier version in the version list. Inline edits on the review screen work without the chat.
+
+## What the agents never do
+
+They never write to the ERP on their own, never create Items, never show purchase or contract prices, and never guess a quantity: a value they cannot find is reported as not found. Every figure comes from your file or the ERP.
+
+## When something looks wrong
+
+Check the plan line and the question card first. "The agent is not switched on" or "You are not allowed" means the administrator must enable it or grant you the right. "The pricing reader account is not set up" means prices cannot be read until the ERP administrator creates that account. Anything else: tell the administrator the time and the BOQ name.

@@ -69,9 +69,12 @@ def run(folder: Path, baseline: bool = False) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     argv = argv or sys.argv[1:]
+    if argv and argv[0] == "tender.pipeline":
+        from app import eval_pipeline
+        return eval_pipeline.main(argv)
     args = [a for a in argv if not a.startswith("--")]
     if len(args) != 2 or args[0] != BoqParser.slug:
-        print("usage: python -m app.eval tender.boq_parser <folder> [--baseline]")
+        print("usage: python -m app.eval tender.boq_parser <folder> [--baseline]  |  tender.pipeline <folder> --user U --password-file F")
         return 1
     report = run(Path(args[1]), baseline="--baseline" in argv)
     out = Path(__file__).resolve().parents[2] / ".run" / "eval"

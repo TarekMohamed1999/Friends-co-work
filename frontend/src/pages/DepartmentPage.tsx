@@ -22,6 +22,8 @@ export function AccessChip({ card }: { card: Pick<AgentCard, 'can_run' | 'can_ap
   return <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', tone)}>{text}</span>
 }
 
+const FEATURED = new Set(['tender.boq_to_tender'])
+
 export function AgentCardView({ deptSlug, card }: { deptSlug: string; card: AgentCard }) {
   const { t, i18n } = useTranslation()
   const name = pick(card, 'name', i18n.language)
@@ -29,7 +31,7 @@ export function AgentCardView({ deptSlug, card }: { deptSlug: string; card: Agen
     <>
       <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-primary"><FileText className="size-5" aria-hidden /></span>
       <div className="flex flex-1 flex-col gap-1.5">
-        <span className="text-[17px] font-semibold">{name}</span>
+        <span className="flex flex-wrap items-center gap-2 text-[17px] font-semibold">{name}{FEATURED.has(card.slug) && <Badge>{t('agents.startHere')}</Badge>}</span>
         <span className="text-sm leading-relaxed text-muted-foreground">{pick(card, 'description', i18n.language)}</span>
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -38,7 +40,8 @@ export function AgentCardView({ deptSlug, card }: { deptSlug: string; card: Agen
       </div>
     </>
   )
-  const base = 'flex flex-col gap-4 rounded-2xl border bg-card p-5'
+  const featured = FEATURED.has(card.slug)
+  const base = cn('flex flex-col gap-4 rounded-2xl border bg-card p-5', featured && 'border-gold/60 bg-gold-soft/30 sm:col-span-2 xl:col-span-3')
   return card.can_run ? (
     <Link to={`/d/${deptSlug}/a/${card.slug}`} className={cn(base, 'shadow-xs transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none')}>{body}</Link>
   ) : (
@@ -103,7 +106,7 @@ export default function DepartmentPage() {
             <EmptyState icon={Bot} title={t('departments.noAgentsTitle')} text={t('departments.noAgentsText')} />
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {data.agents.map((a) => <AgentCardView key={a.slug} deptSlug={dept} card={a} />)}
+              {[...data.agents].sort((a, b) => Number(FEATURED.has(b.slug)) - Number(FEATURED.has(a.slug))).map((a) => <AgentCardView key={a.slug} deptSlug={dept} card={a} />)}
             </div>
           )}
         </TabsContent>
