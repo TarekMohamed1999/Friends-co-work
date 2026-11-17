@@ -53,7 +53,7 @@ It has no write tools. Creation of templates and items is T4's job after approva
 
 ## 7. Human approval points
 
-One review table: each BOQ line beside its matched template (title, unit, description, confidence, reason) or its proposed breakdown with a source label on every line. The engineer can change a match from the alternatives, edit quantities, and mark a line "no template needed". Nothing is written by this agent.
+One review table: each BOQ line beside its matched template (title, unit, description, confidence, reason) or its proposed breakdown with a source label on every line. The engineer can change a match from the alternatives, edit quantities, and mark a line "no template needed". T2 itself writes nothing; the **Push** and **Push approved** buttons on this screen run the pusher (M-33, M-34) and create templates only after the engineer confirms.
 
 ## 8. Model selection
 
