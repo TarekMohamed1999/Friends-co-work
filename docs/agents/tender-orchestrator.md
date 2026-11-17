@@ -51,6 +51,8 @@ Take a BOQ file and a Tender and run T1 → T2/T3 → T5 in order, then present 
 
 No read or write tools of its own on the ERP.
 
+> **Build order (M-53):** the "BOQ to Tender" card and the review screen come first; the department **chat is built last** and is the first thing dropped if time runs short. Corrections work without it (inline edits on the review screen and the agent page's correction chat, M-15).
+
 ## 7. Human approval points
 
 One package screen; **approval is per line** (M-52): each line has its own approved mark, and a **"select all without flags"** action ticks every line that has no open flag, so clean lines are quick and the time goes to the flagged ones. **Push approved** and **Add all to Tender** act on the ticked lines only. Approved marks are saved with the result, so a review can be left and continued later. Any ERP write is still its own proposal that runs only after this approval. A question from any child run appears on this screen. A correction typed in chat produces a new version of the affected part, withdraws the old proposals, and is stored as feedback.

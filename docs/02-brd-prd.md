@@ -211,7 +211,7 @@ Priority: Must / Should / Could. Release: S1, S2, S3 or Later.
 #### 8.6 Orchestrators (ORC)
 | ID | Requirement | Priority | Release | BR |
 | --- | --- | --- | --- | --- |
-| FR-ORC-01 | Each department has an orchestrator chat that routes a request to that department's agents the user may run, and summarises results. | Must | S2 | BR-04 |
+| FR-ORC-01 | Each department has an orchestrator chat that routes a request to that department's agents the user may run, and summarises results. **Built last in Sprint 2 and first on the cut line (M-53).** | Should | S2 | BR-04 |
 | FR-ORC-02 | Orchestrators have no ERP write tools of their own; writes come only from agents, as proposals. | Must | S1 | BR-02 |
 | FR-ORC-03 | Orchestrator model and settings are configurable like any agent. | Must | S1 | BR-06 |
 | FR-ORC-04 | A cross-department orchestrator (e.g. Tender won → Contracting). | Could | Later | BR-13 |

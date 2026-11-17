@@ -283,7 +283,7 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 | 4 | T2; T5 read-and-show; child runs (C25); BOQ review screen and package edit (C31) | Q18, Q19 for T5 rules |
 | 5 | T6 pipeline and chat (C30); golden-set run and report; hardening; Arabic and phone smoke; user guide; handoff | Golden BOQs from Tarek |
 
-**Cut line, in the order things are dropped if time runs short:** single-proposal edit (D23) → T6 free chat (pipeline stays) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones → **internet price search (FR-PRC-02) → price list upload (FR-PRC-03..05)**. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
+**Cut line, in the order things are dropped if time runs short:** the Tender chat (C30's chat part, built last, M-53; the pipeline and the "BOQ to Tender" card stay) → single-proposal edit (D23) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones → **internet price search (FR-PRC-02) → price list upload (FR-PRC-03..05)**. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
 
 ## 15. Next actions
 
