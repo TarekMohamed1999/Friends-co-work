@@ -119,8 +119,8 @@ async def _perform(db: AsyncSession, user: User, sid: str, p: ProposedAction, ag
             result = await gw.update_draft(doctype, name or "", payload, str(base) if base else None)
             res_doctype, res_name = doctype, name
         else:
-            await gw.call_method(name or "", **payload)
-            res_doctype, res_name = doctype, None
+            result = await gw.call_method(name or "", **payload)
+            res_doctype, res_name = doctype, (result.get("name") if isinstance(result, dict) else None)
     except ErpError as e:
         p = await db.get(ProposedAction, proposal_id, populate_existing=True)
         p.status, p.erp_error = "failed", e.message[:1000]

@@ -320,3 +320,42 @@ async def approve_package(run_id: str, user: User = Depends(current_user), s=Dep
         raise err(404, "NotFound", "Package not found") from None
     except proposals.ProposalError as e:
         raise err(e.status, e.type, e.message) from None
+
+
+class PushBody(BaseModel):
+    numbers: list[str] = Field(default_factory=list, max_length=500)  # BOQ item numbers of the templates to push (the row button)
+    approved: bool = False  # "Push approved": every line the engineer ticked
+    confirmed: bool = False
+
+
+@router.post("/runs/{run_id}/push/preview")
+async def push_preview(run_id: str, body: PushBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """The exact list a push would create, for the confirmation dialog (M-36). Writes nothing."""
+    from app.services import proposals, push
+    try:
+        return push.public(await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved))
+    except ValueError:
+        raise err(404, "NotFound", "Run not found") from None
+    except proposals.ProposalError as e:
+        raise err(e.status, e.type, e.message) from None
+
+
+@router.post("/runs/{run_id}/push")
+async def push_templates(run_id: str, body: PushBody, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+    """Create the chosen templates in the ERP after the engineer's confirmation. A blocked template stops the whole push (nothing is written)."""
+    from app.services import proposals, push
+    if not body.confirmed:
+        raise err(422, "ConfirmationRequired", "Confirm the list before anything is created")
+    try:
+        planned = await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved)
+        if planned["blocked"]:
+            raise err(422, "Blocked", "Fix the flagged templates first: " + "; ".join(f'{b["key"]}: {b["reasons"][0]}' for b in planned["blocked"][:5]))
+        await push.create_proposals(db, user, uuid.UUID(run_id), planned)
+        await db.commit()
+        result = await proposals.approve_package(db, user, s.sid, uuid.UUID(run_id)) if planned["create"] else {"executed": [], "failed": None, "remaining": 0}
+    except ValueError:
+        raise err(404, "NotFound", "Run not found") from None
+    except proposals.ProposalError as e:
+        raise err(e.status, e.type, e.message) from None
+    await run_events.publish(uuid.UUID(run_id), "proposal.decided")
+    return {**result, "plan": push.public(planned)}

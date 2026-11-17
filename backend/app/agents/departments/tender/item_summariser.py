@@ -39,6 +39,15 @@ class Drafts(BaseModel):
     lines: list[Draft]
 
 
+class BreakdownLine(BaseModel):
+    """One line of a template's breakdown (T2 proposes them, the engineer edits them, M-35). Pushed at rate 0 (M-28/M-29)."""
+    table: str  # material_items | labor_items | subcontract_items | equipment_items
+    item: str | None  # an existing ERP Item code; None blocks the push until the engineer enters one (M-38/M-39)
+    item_label: str = ""
+    qty_per_unit: float
+    source: str = "model"  # model | added
+
+
 class TitleLine(BaseModel):
     boq_item_no: str
     source_text: str
@@ -54,6 +63,7 @@ class TitleLine(BaseModel):
     decision: str  # "new" | "reuse"
     existing_template: str | None
     approved: bool = False
+    breakdown: list[BreakdownLine] = []  # empty: a name-only template is created (T2 fills this in, day 4)
 
 
 class TitleWarning(BaseModel):
