@@ -32,7 +32,7 @@ from app.llm.client import build_model
 from app.llm.context import BudgetExceeded, CallContext, NoCallContext
 from app.llm.transport import ZdrNotAttested
 from app.models import Agent, ModelConnection, ProposedAction, Run, RunFile, RunQuestion, RunStep, User
-from app.services import audit, authz, intake, run_events, sessions
+from app.services import audit, authz, intake, run_events, sessions, versions
 from app.services import settings as settings_svc
 
 log = logging.getLogger("cw.runs")
@@ -148,7 +148,12 @@ async def resume(run_id: uuid.UUID, enc_token: bytes) -> None:
     await _drive(run_id, enc_token, resume=True)
 
 
-async def _prepare(run_id: uuid.UUID, resume: bool) -> dict | None:
+async def continue_(run_id: uuid.UUID, enc_token: bytes, message: str) -> None:
+    """The user corrected a finished run in the chat (FR-AGT-12): the saved input list plus the correction gives a new output version."""
+    await _drive(run_id, enc_token, resume=True, correction=message)
+
+
+async def _prepare(run_id: uuid.UUID, resume: bool, correction: str | None = None) -> dict | None:
     """Load the run, mark it running and take a snapshot of everything the loop needs. None when the run is not ours to start."""
     async with cwdb.session_maker()() as db:
         run = await db.get(Run, run_id)
@@ -169,12 +174,13 @@ async def _prepare(run_id: uuid.UUID, resume: bool) -> dict | None:
                                   .order_by(RunQuestion.seq.desc()).limit(1))).scalar_one_or_none()
             answer = {"question": q.question, "answer": q.answer} if q else None
         state = run.state if resume else None
+        old_proposals = [pid for pid in (await db.execute(select(ProposedAction.id).where(ProposedAction.run_id == run.id, ProposedAction.status == "pending"))).scalars()] if correction else []
         step_seq = (await db.execute(select(func.max(RunStep.seq)).where(RunStep.run_id == run.id))).scalar_one() or 0  # a resumed run goes on counting
         run.status = "running"
         run.started_at = run.started_at or datetime.now(timezone.utc)
         run.prompt_version, run.code_version, run.connection_id, run.model_id = agent.prompt_version, agent.code_version, agent.connection_id, agent.model_id
         await db.commit()
-        return dict(step_seq=step_seq, defn=defn, conn=conn, files=files, fields=fields, can_approve=can_approve, values=values, state=state, answer=answer,
+        return dict(correction=correction, old_proposals=old_proposals, step_seq=step_seq, defn=defn, conn=conn, files=files, fields=fields, can_approve=can_approve, values=values, state=state, answer=answer,
                     agent_id=agent.id, department_id=agent.department_id, user_id=user.id, language=user.language, cap=agent.run_cost_cap_usd,
                     timeout=agent.timeout_s * agent.max_turns, max_turns=agent.max_turns, model_id=agent.model_id,
                     temperature=agent.temperature, max_tokens=agent.max_output_tokens, agent_timeout=agent.timeout_s)
@@ -228,7 +234,9 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     try:
         if p["state"] is not None:  # resuming: the saved input list (it already holds the files) plus the user's answer
             a = p["answer"] or {"question": "", "answer": ""}
-            messages = list(p["state"]) + [{"role": "user", "content": f'My answer to your question "{a["question"]}": {a["answer"]}'}]
+            turn = (f'Correction from the user. Fix your last answer and answer again in the required format: {p["correction"]}' if p["correction"]
+                    else f'My answer to your question "{a["question"]}": {a["answer"]}')
+            messages = list(p["state"]) + [{"role": "user", "content": turn}]
         else:
             messages = defn.user_message(p["fields"], parts)
         try:
@@ -245,7 +253,7 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     return result
 
 
-async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, err_type, err_msg, t0: float) -> None:
+async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, err_type, err_msg, t0: float, p: dict | None = None) -> None:
     maker = cwdb.session_maker()
     async with maker() as db:
         run = await db.get(Run, run_id)
@@ -258,12 +266,18 @@ async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, er
             await run_events.publish(run_id, "run.waiting")
             return
         if status == "completed":
+            version = await versions.add(db, run, actx.output, "correction" if p and p["correction"] else "first")
+            if p and p["old_proposals"]:  # the new output replaces the old one: its open proposals are withdrawn (D19)
+                await versions.supersede(db, p["old_proposals"])
+            await versions.mark_message(db, run.id, version)
+            await db.flush()
             pending = (await db.execute(select(func.count()).select_from(ProposedAction)
                                         .where(ProposedAction.run_id == run_id, ProposedAction.status == "pending"))).scalar_one()
             status = "awaiting_approval" if pending else "completed"
             run.output = actx.output
             run.summary = (actx.output or {}).get("answer", "")[:300]
-            run.state = None
+            keep = result is not None and p is not None and getattr(p["defn"], "can_correct", False)
+            run.state = result.to_input_list() if keep else None  # kept (payload, purged later) so a correction can continue the run
         run.status, run.error_type, run.error_message = status, err_type, err_msg
         run.finished_at, run.latency_ms = datetime.now(timezone.utc), (run.latency_ms or 0) + elapsed
         if status == "blocked":
@@ -272,10 +286,10 @@ async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, er
     await run_events.publish(run_id, "run.finished")
 
 
-async def _drive(run_id: uuid.UUID, enc_token: bytes, resume: bool) -> None:
+async def _drive(run_id: uuid.UUID, enc_token: bytes, resume: bool, correction: str | None = None) -> None:
     structlog.contextvars.clear_contextvars()
     structlog.contextvars.bind_contextvars(run_id=str(run_id))
-    p = await _prepare(run_id, resume)
+    p = await _prepare(run_id, resume, correction)
     if p is None:
         return
     await run_events.publish(run_id, "run.started")
@@ -292,4 +306,4 @@ async def _drive(run_id: uuid.UUID, enc_token: bytes, resume: bool) -> None:
             log.exception("run %s failed", run_id)
         else:
             log.info("run %s ended: %s", run_id, err_type)
-    await _finish(run_id, actx, result, status, err_type, err_msg, t0)
+    await _finish(run_id, actx, result, status, err_type, err_msg, t0, p)

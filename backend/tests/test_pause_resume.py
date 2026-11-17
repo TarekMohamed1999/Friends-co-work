@@ -88,7 +88,7 @@ async def test_run_pauses_at_a_question_and_resumes_with_the_answer(client, dbs,
     await runs.resume(uuid.UUID(run_id), token2)
 
     await dbs.refresh(run)
-    assert run.status == "completed" and run.state is None and run.output["answer"] == "Concrete is 12."
+    assert run.status == "completed" and run.output["answer"] == "Concrete is 12."
     assert llm.call_count == 2
     second = json.dumps(json.loads(llm.calls[1].request.content)["messages"])
     assert 'My answer to your question' in second and "Cubic metre (m3)" in second and "Waiting for the user" in second  # the saved turn, then the answer

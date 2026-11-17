@@ -64,6 +64,7 @@ def _norm(s: str) -> str:
 
 @register
 class DocumentCheck(AgentDefinition):
+    can_correct = True
     slug = "platform.document_check"
     department = "platform"
     names = {"en": "Document check (test)", "ar": "فحص مستند (تجريبي)"}

@@ -26,6 +26,11 @@ async def resume_run(ctx, run_id: str, enc_token: bytes):
     await runs.resume(uuid.UUID(run_id), enc_token)
 
 
+async def continue_run(ctx, run_id: str, enc_token: bytes, message: str):
+    from app.services import runs
+    await runs.continue_(uuid.UUID(run_id), enc_token, message)
+
+
 async def shutdown(ctx):
     await dispose()
 
@@ -55,7 +60,7 @@ async def purge_old_data(ctx):
 
 
 class WorkerSettings:
-    functions = [execute_run, resume_run]
+    functions = [execute_run, resume_run, continue_run]
     on_startup = startup
     on_shutdown = shutdown
     job_timeout = 3600

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.redis import redis
 from app.core.security import encrypt
 from app.models import Agent, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
-from app.services import audit, intake, run_events, runs
+from app.services import audit, intake, run_events, runs, versions
 
 router = APIRouter(prefix="/api/v1")
 MAX_TEXT = 4000
@@ -228,3 +228,83 @@ async def give_feedback(run_id: str, body: FeedbackBody, user: User = Depends(cu
     db.add(f)
     await db.commit()
     return {"id": str(f.id), "verdict": f.verdict}
+
+
+CORRECTABLE = ("completed", "awaiting_approval")
+
+
+class MessageBody(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+async def _owned_finished(db: AsyncSession, user: User, run_id: str) -> Run:
+    run = await _run_for(db, user, run_id)
+    if run.user_id != user.id:
+        raise err(404, "NotFound", "Run not found")  # an administrator may read a run but not change it
+    if run.status not in CORRECTABLE:
+        raise err(409, "NotFinished", "This run has no finished result to change")
+    return run
+
+
+@router.post("/runs/{run_id}/messages", status_code=202)
+async def correct(run_id: str, body: MessageBody, request: Request, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Tell the agent what is wrong (FR-AGT-12). It answers again as a new output version; the correction is also kept as feedback (FR-AGT-13)."""
+    run = await _owned_finished(db, user, run_id)
+    agent = await db.get(Agent, run.agent_id)
+    defn = registry.get(agent.slug)
+    if defn is None or not getattr(defn, "can_correct", False) or not run.state:
+        raise err(409, "NotCorrectable", "This agent does not take corrections in the chat. Edit the result instead")
+    if not agent.is_enabled:
+        raise err(409, "AgentDisabled", "This agent is not switched on")
+    text = body.content.strip()
+    if not text:
+        raise err(422, "ValidationError", "Write what is wrong")
+    claimed = (await db.execute(update(Run).where(Run.id == run.id, Run.status.in_(CORRECTABLE)).values(status="queued").returning(Run.id))).first()
+    if claimed is None:  # two sends at once: one wins
+        raise err(409, "NotFinished", "This run has no finished result to change")
+    db.add(RunMessage(run_id=run.id, role="user", kind="correction", content=text))
+    db.add(Feedback(run_id=run.id, user_id=user.id, verdict="incorrect", note=text[:2000]))
+    audit.record(db, "correction_sent", user.id, "run", run.id, after={"version": await versions.latest(db, run.id)})
+    token = request.cookies.get(get_config().session_cookie, "")
+    await db.commit()
+    await queue.enqueue("continue_run", str(run.id), encrypt(token), text)
+    await run_events.publish(run.id, "message.created")
+    return {"id": str(run.id), "status": "queued"}
+
+
+@router.get("/runs/{run_id}/versions")
+async def list_versions(run_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    run = await _run_for(db, user, run_id)
+    return await versions.listing(db, run.id)
+
+
+@router.get("/runs/{run_id}/outputs/{version}")
+async def get_output(run_id: str, version: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    run = await _run_for(db, user, run_id)
+    row = await versions.get(db, run.id, version)
+    if row is None:
+        raise err(404, "NotFound", "Version not found")
+    return {"version": row.version, "reason": row.reason, "output": row.output, "created_at": run_events.iso(row.created_at)}
+
+
+class OutputBody(BaseModel):
+    output: dict
+
+
+@router.patch("/runs/{run_id}/output")
+async def edit_output(run_id: str, body: OutputBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """The owner edits the result (AGT-08). It must still match the agent's output format; it becomes a new version."""
+    run = await _owned_finished(db, user, run_id)
+    agent = await db.get(Agent, run.agent_id)
+    defn = registry.get(agent.slug)
+    if defn is None:
+        raise err(404, "NotFound", "Agent not found")
+    try:
+        clean = defn.output_schema.model_validate(body.output).model_dump()
+    except ValidationError:
+        raise err(422, "ValidationError", "The edited result does not match the agent's format") from None
+    version = await versions.edit(db, run, clean)
+    audit.record(db, "output_version", user.id, "run", run.id, after={"version": version, "reason": "edit"})
+    await db.commit()
+    await run_events.publish(run.id, "output.version")
+    return {"version": version}

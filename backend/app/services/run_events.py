@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.redis import redis
-from app.models import ProposedAction, Run, RunPlanItem, RunQuestion, RunStep
+from app.models import ProposedAction, Run, RunMessage, RunOutput, RunPlanItem, RunQuestion, RunStep
 
 TERMINAL = {"completed", "failed", "cancelled", "blocked", "awaiting_approval", "superseded"}
 
@@ -31,7 +31,11 @@ async def snapshot(db: AsyncSession, run: Run) -> dict:
     questions = (await db.execute(select(RunQuestion).where(RunQuestion.run_id == run.id).order_by(RunQuestion.seq))).scalars().all()
     qs = [{"id": str(q.id), "seq": q.seq, "question": q.question, "options": q.options or [], "allow_free_text": q.allow_free_text,
            "status": q.status, "answer": q.answer, "expires_at": iso(q.expires_at)} for q in questions]
+    outs = (await db.execute(select(RunOutput.version, RunOutput.reason).where(RunOutput.run_id == run.id).order_by(RunOutput.version))).all()
+    msgs = (await db.execute(select(RunMessage).where(RunMessage.run_id == run.id).order_by(RunMessage.created_at))).scalars().all()
     return {
+        "version": outs[-1][0] if outs else None, "versions": [{"version": v, "reason": r} for v, r in outs],
+        "messages": [{"role": m.role, "kind": m.kind, "content": m.content, "output_version": m.output_version, "created_at": iso(m.created_at)} for m in msgs],
         "question": next((q for q in qs if q["status"] == "open"), None), "questions": qs,
         "id": str(run.id), "status": run.status, "summary": run.summary, "output": run.output,
         "error": {"type": run.error_type, "message": run.error_message} if run.error_type else None,
