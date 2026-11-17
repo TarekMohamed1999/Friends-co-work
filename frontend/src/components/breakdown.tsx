@@ -4,8 +4,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, V1 } from '@/api/client'
-import type { BreakdownLine, ErpItem } from '@/api/types'
+import type { BreakdownLine, ErpItem, ItemPrice } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { PriceCell } from '@/components/pricing'
 import { Input } from '@/components/ui/input'
 
 export const PARTS: BreakdownLine['table'][] = ['material_items', 'labor_items', 'subcontract_items', 'equipment_items']
@@ -66,7 +67,7 @@ function ItemCodeField({ onFound, table }: { onFound: (item: ErpItem) => void; t
 }
 
 /** One work item's breakdown, in four sections: materials, labour, subcontract, equipment. Each section lists its lines (with where each came from) and has its own "add" (M-35). */
-export function BreakdownEditor({ lines, readOnly, onChange }: { lines: BreakdownLine[]; readOnly: boolean; onChange: (lines: BreakdownLine[]) => void }) {
+export function BreakdownEditor({ lines, readOnly, onChange, prices, onPrice }: { lines: BreakdownLine[]; readOnly: boolean; onChange: (lines: BreakdownLine[]) => void; prices?: ItemPrice[]; onPrice?: (p: ItemPrice, patch: Partial<ItemPrice>) => void }) {
   const { t } = useTranslation()
   const [adding, setAdding] = useState<BreakdownLine['table'] | null>(null)
   const set = (i: number, patch: Partial<BreakdownLine>) => onChange(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
@@ -99,6 +100,7 @@ export function BreakdownEditor({ lines, readOnly, onChange }: { lines: Breakdow
                       </div>
                     )}
                     <p className="text-xs text-muted-foreground">{l.source === 'added' ? t('breakdown.addedByYou') : l.source}{l.match === 'close' ? ` · ${t('breakdown.closeMatch')}` : ''}</p>
+                    {(() => { const pr = prices?.find((x) => x.table === l.table && x.item === l.item); return pr && onPrice ? <div className="mt-1"><PriceCell price={pr} readOnly={readOnly} onChange={(patch) => onPrice(pr, patch)} /></div> : null })()}
                   </div>
                   <label className="flex items-center gap-1 text-xs text-muted-foreground">
                     {t('breakdown.qty')}

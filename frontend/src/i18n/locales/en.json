@@ -531,7 +531,8 @@
       "suggested": "suggested by the agent: check",
       "check": "check",
       "none": "no template"
-    }
+    },
+    "proposedTitle": "Proposed template"
   },
   "pricing": {
     "rules": "Prices from the last {{days}} days, in {{currency}}.",
@@ -568,6 +569,9 @@
       "no_price": "Items with no price"
     },
     "tender": "Tender: {{tender}}",
-    "rerun": "Fix the cause and start the package again; the steps that finished stay available."
+    "rerun": "Fix the cause and start the package again; the steps that finished stay available.",
+    "noPrice": "no price",
+    "unitCost": "Estimated cost per unit",
+    "unitCostMissing": "{{count}} lines have no price yet"
   }
 }

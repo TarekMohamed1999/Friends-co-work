@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
-import { ListPlus, TriangleAlert } from 'lucide-react'
+import { ListPlus, TriangleAlert, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, V1 } from '@/api/client'
-import type { AddPlan, AddResult, MatchLine, MatchOutput, PushResult, RunSnapshot } from '@/api/types'
+import type { AddPlan, AddResult, ItemPrice, MatchLine, MatchOutput, PricingOutput, PushResult, RunSnapshot } from '@/api/types'
+import { LineCard } from '@/components/line-card'
 import { ErrorNote } from '@/components/states'
 import { PushDialog, PushOutcome, pushStates, TitleTable, useTitleEdits, Warnings, type Target } from '@/components/templates'
 import { Button } from '@/components/ui/button'
@@ -19,10 +20,13 @@ const needsAttention = (l: MatchLine) => l.status === 'check' || l.status === 's
 
 /** The BOQ review screen (Sprint 2): every BOQ line with its template match, the proposed templates with their breakdowns, per-line approval
  * (M-52), Push approved and Add all to Tender, each behind a confirmation (M-36). All edits are saved together as one new version. */
-export function ReviewScreen({ run, output, readOnly, onSaved }: { run: RunSnapshot; output: MatchOutput; readOnly: boolean; onSaved?: () => void }) {
+export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run: RunSnapshot; output: MatchOutput; readOnly: boolean; onSaved?: () => void; pricing?: { runId: string; output: PricingOutput; readOnly: boolean } }) {
   const { t } = useTranslation()
   const [matchEdits, setMatchEdits] = useState<Record<string, Partial<MatchLine>>>({})
   const tpl = useTitleEdits(output.templates)
+  const [priceEdits, setPriceEdits] = useState<Record<string, Partial<ItemPrice>>>({})
+  const prices = useMemo(() => (pricing?.output.items ?? []).map((i) => ({ ...i, ...priceEdits[i.table + i.item] })), [pricing, priceEdits])
+  const editPrice = (p: ItemPrice, patch: Partial<ItemPrice>) => setPriceEdits((e) => ({ ...e, [p.table + p.item]: { ...e[p.table + p.item], ...patch } }))
   const [onlyFlagged, setOnlyFlagged] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const [target, setTarget] = useState<Target | null>(null)
@@ -32,15 +36,19 @@ export function ReviewScreen({ run, output, readOnly, onSaved }: { run: RunSnaps
   const [error, setError] = useState('')
 
   const lines = useMemo(() => output.lines.map((l) => ({ ...l, ...matchEdits[l.boq_item_no] })), [output.lines, matchEdits])
-  const dirty = Object.keys(matchEdits).length > 0 || tpl.dirty
+  const planDirty = Object.keys(matchEdits).length > 0 || tpl.dirty
+  const dirty = planDirty || Object.keys(priceEdits).length > 0
   const visible = (onlyFlagged ? lines.filter(needsAttention) : lines).slice(0, shown)
   const total = onlyFlagged ? lines.filter(needsAttention).length : lines.length
   const editMatch = (no: string, patch: Partial<MatchLine>) => setMatchEdits((e) => ({ ...e, [no]: { ...e[no], ...patch } }))
   const approvedLines = lines.filter((l) => l.approved).length + tpl.merged.filter((l) => l.approved).length
 
   const save = useMutation({
-    mutationFn: () => api.patch(`${V1}/runs/${run.id}/output`, { output: { ...output, lines, templates: tpl.merged } }),
-    onSuccess: () => { setMatchEdits({}); tpl.clear(); setError(''); onSaved?.() },
+    mutationFn: async () => {
+      if (planDirty) await api.patch(`${V1}/runs/${run.id}/output`, { output: { ...output, lines, templates: tpl.merged } })
+      if (pricing && Object.keys(priceEdits).length > 0) await api.patch(`${V1}/runs/${pricing.runId}/output`, { output: { ...pricing.output, items: prices } })
+    },
+    onSuccess: () => { setMatchEdits({}); tpl.clear(); setPriceEdits({}); setError(''); onSaved?.() },
     onError: (e) => setError(messageOf(e, t)),
   })
   const approveClean = () => {
@@ -68,13 +76,34 @@ export function ReviewScreen({ run, output, readOnly, onSaved }: { run: RunSnaps
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className="h-11" onClick={approveClean}>{t('templates.selectAll')}</Button>
           <Button type="button" variant="outline" className="h-11" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{t('templates.save')}</Button>
+          {pricing && <Button type="button" className="h-11 gap-2" disabled={dirty || tpl.merged.filter((l) => l.approved).length === 0} onClick={() => setTarget({ numbers: [], approved: true })}><Upload className="size-4" aria-hidden />{t('templates.pushApproved', { count: tpl.merged.filter((l) => l.approved).length })}</Button>}
           <Button type="button" className="h-11 gap-2" disabled={dirty || approvedLines === 0} onClick={() => setAdding(true)}><ListPlus className="size-4" aria-hidden />{t('review.addAll')}</Button>
           {dirty && <span className="text-xs text-muted-foreground">{t('templates.saveFirst')}</span>}
         </div>
       )}
       {error && <ErrorNote message={error} />}
 
-      <section aria-label={t('review.matches')} className="flex flex-col gap-2">
+      {pricing && (
+        <section aria-label={t('review.matches')} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">{t('review.matches')} ({total})</h3>
+            <label className="flex min-h-9 items-center gap-2 text-sm"><Checkbox checked={onlyFlagged} onCheckedChange={(c) => { setOnlyFlagged(c === true); setShown(PAGE) }} />{t('review.onlyFlagged')}</label>
+          </div>
+          <ul className="flex flex-col gap-4">
+            {visible.map((l) => {
+              const tl = tpl.merged.find((x) => x.boq_item_no === l.boq_item_no)
+              return (
+                <LineCard key={l.boq_item_no} line={l} tpl={tl} prices={prices.filter((p) => p.lines.includes(l.boq_item_no))} readOnly={readOnly} locked={dirty} dirtyTpl={tpl.changedContent(l.boq_item_no)}
+                  push={pushStates(run.proposals)[l.boq_item_no]} onMatch={(patch) => editMatch(l.boq_item_no, patch)} onChoose={(v) => choose(l, v)} onTpl={(patch) => tpl.edit(l.boq_item_no, patch)}
+                  onPush={() => setTarget({ numbers: [l.boq_item_no], approved: false })} onPrice={editPrice} />
+              )
+            })}
+          </ul>
+          {shown < total && <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => setShown((n) => n + PAGE)}>{t('boq.showAll', { count: total })}</Button>}
+        </section>
+      )}
+
+      {!pricing && <section aria-label={t('review.matches')} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{t('review.matches')} ({total})</h3>
           <label className="flex min-h-9 items-center gap-2 text-sm"><Checkbox checked={onlyFlagged} onCheckedChange={(c) => { setOnlyFlagged(c === true); setShown(PAGE) }} />{t('review.onlyFlagged')}</label>
@@ -115,9 +144,9 @@ export function ReviewScreen({ run, output, readOnly, onSaved }: { run: RunSnaps
           </Table>
         </div>
         {shown < total && <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => setShown((n) => n + PAGE)}>{t('boq.showAll', { count: total })}</Button>}
-      </section>
+      </section>}
 
-      {tpl.merged.length > 0 && (
+      {!pricing && tpl.merged.length > 0 && (
         <section aria-label={t('review.proposed')} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('review.proposed')} ({tpl.merged.length})</h3>
           <TitleTable lines={tpl.merged} readOnly={readOnly} locked={dirty} changedContent={tpl.changedContent} onEdit={tpl.edit} onPush={setTarget} pushes={pushStates(run.proposals)} />

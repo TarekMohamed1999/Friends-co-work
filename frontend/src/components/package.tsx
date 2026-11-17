@@ -1,29 +1,31 @@
 import { CircleAlert, CircleCheck, CircleMinus, CircleSlash } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { PackageOutput, PackageStep } from '@/api/types'
+import { isMatchOutput, isPricingOutput, type MatchOutput, type PackageOutput, type PricingOutput } from '@/api/types'
+import { ReviewScreen } from '@/components/review'
 import { RunResult } from '@/components/run'
 import { useRunStream } from '@/hooks/useRunStream'
 import { cn } from '@/lib/utils'
 
 const ICON = { done: CircleCheck, failed: CircleAlert, left_out: CircleMinus, skipped: CircleSlash }
 const TONE = { done: 'text-success', failed: 'text-destructive', left_out: 'text-gold-text', skipped: 'text-muted-foreground' }
+const T2 = 'tender.breakdown_engineer'
+const T5 = 'tender.pricing'
 
-/** One step's own result, loaded from its child run, so every edit, approval, Push and Add all works on that run as on its own page. */
-function StepResult({ step, onChanged }: { step: PackageStep; onChanged?: () => void }) {
-  const run = useRunStream(step.run_id)
-  return (
-    <section aria-label={step.label} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:p-5">
-      <h3 className="text-base font-semibold">{step.label}</h3>
-      <RunResult run={run} onChanged={onChanged} />
-    </section>
-  )
-}
-
-/** The BOQ-to-Tender package (T6): the steps as a line, the counts, and each step's result below. The package itself holds no numbers of its own. */
+/** The BOQ-to-Tender package (T6): the steps as a line, the counts, and ONE list of cards, a card per BOQ line holding what the BOQ says, its template
+ * and its breakdown with the rates (the matching run and the pricing run are merged on screen; each edit is saved to the run it belongs to). */
 export function PackageView({ output, onChanged }: { output: PackageOutput; onChanged?: () => void }) {
   const { t } = useTranslation()
+  const [nonce, setNonce] = useState(0)
   const c = output.counts
+  const stepId = (agent: string) => output.steps.find((s) => s.agent === agent && s.status === 'done')?.run_id ?? null
+  const t2 = useRunStream(stepId(T2), nonce)
+  const t5 = useRunStream(stepId(T5), nonce)
+  const saved = () => { setNonce((n) => n + 1); onChanged?.() }
+  const matchOut = t2?.output && isMatchOutput(t2.output) ? (t2.output as MatchOutput) : null
+  const priceOut = t5?.output && isPricingOutput(t5.output) ? (t5.output as PricingOutput) : null
+  const frozen = (r: { status: string } | null) => !r || r.status === 'queued' || r.status === 'running'
   return (
     <div className="flex flex-col gap-5">
       <ol aria-label={t('package.steps')} className="grid gap-3 sm:grid-cols-3">
@@ -47,7 +49,9 @@ export function PackageView({ output, onChanged }: { output: PackageOutput; onCh
         ))}
       </dl>
       {output.tender && <p className="text-sm text-muted-foreground">{t('package.tender', { tender: output.tender })}</p>}
-      {output.steps.filter((s) => s.run_id && s.status === 'done').map((s) => <StepResult key={s.agent} step={s} onChanged={onChanged} />)}
+      {t2 && matchOut ? (
+        <ReviewScreen run={t2} output={matchOut} readOnly={frozen(t2)} onSaved={saved} pricing={t5 && priceOut ? { runId: t5.id, output: priceOut, readOnly: frozen(t5) } : undefined} />
+      ) : t2 ? <RunResult run={t2} onChanged={saved} /> : null}
       {output.steps.some((s) => s.status === 'failed') && <p className="text-sm text-muted-foreground">{t('package.rerun')}</p>}
     </div>
   )

@@ -12,12 +12,28 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { messageOf } from '@/lib/errors'
 
-const BASES: ItemPrice['basis'][] = ['average', 'last', 'lowest', 'manual']
+export const BASES: ItemPrice['basis'][] = ['average', 'last', 'lowest', 'manual']
 
 export function pricesCsv(items: ItemPrice[]): string {
   const q = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`
   return [['item', 'name', 'unit', 'rate', 'basis', 'documents', 'flags'].map(q).join(','),
     ...items.map((i) => [i.item, i.item_label, i.uom, i.rate, i.basis, i.doc_count, i.flags.join('; ')].map(q).join(','))].join('\n')
+}
+
+/** One item's rate with its basis and flags: the same control in the price list and inside a work item's card. The documents behind the rate are never here. */
+export function PriceCell({ price, readOnly, onChange }: { price: ItemPrice; readOnly: boolean; onChange: (patch: Partial<ItemPrice>) => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {price.basis === 'manual' && !readOnly ? (
+        <Input aria-label={t('pricing.manualRate', { item: price.item_label })} dir="ltr" type="number" min="0" step="any" className="h-9 w-28" value={price.rate ?? ''} onChange={(e) => onChange({ rate: e.target.value === '' ? null : Number(e.target.value) })} />
+      ) : <span dir="ltr" className={price.rate === null ? 'text-gold-text' : 'font-semibold'}>{price.rate ?? t('package.noPrice')}</span>}
+      <select aria-label={t('pricing.basisOf', { item: price.item_label })} className="h-9 rounded-lg border bg-background px-2 text-xs" disabled={readOnly} value={price.basis} onChange={(e) => onChange({ basis: e.target.value as ItemPrice['basis'] })}>
+        {BASES.map((b) => <option key={b} value={b}>{t(`pricing.basisName.${b}`)}</option>)}
+      </select>
+      {price.flags.length > 0 && <span className="text-xs text-gold-text">{price.flags.join(' · ')}</span>}
+    </div>
+  )
 }
 
 /** T5's result: the rate of each item with the documents behind it. The engineer may switch a line to the last or the lowest price, or type a rate.
