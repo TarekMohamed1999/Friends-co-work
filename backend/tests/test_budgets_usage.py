@@ -107,3 +107,39 @@ async def test_usage_and_budgets_are_admin_only(client, dbs):
     await login(client, dbs, "worker@friends.test")
     assert (await client.get("/api/v1/admin/usage")).status_code == 403
     assert (await client.get("/api/v1/admin/budgets")).status_code == 403
+
+
+@respx.mock
+async def test_usage_per_task_filters_and_totals(client, dbs):
+    _, d, a, conn, run, ctx = await make_run_fixture(dbs)
+    run.fx_usd_egp = Decimal("50")
+    run.summary = "BOQ one"
+    run.latency_ms = 4200
+    await dbs.commit()
+    ctx.run_cost_cap_usd = Decimal("5")
+    await calls_made(dbs, conn, ctx, 3)
+    await login(client, dbs, "boss@friends.test", admin=True)
+    body = (await client.get("/api/v1/admin/usage/tasks")).json()
+    assert len(body["rows"]) == 1 and body["total"]["tasks"] == 1
+    r = body["rows"][0]
+    assert r["id"] == str(run.id) and r["summary"] == "BOQ one" and r["calls"] == 3 and r["agent"] == a.slug and r["parent_run_id"] is None
+    assert r["cost_usd"] == pytest.approx(0.0075) and r["cost_egp"] == pytest.approx(0.0075 * 50) and len(r["models"]) == 1
+    assert r["duration_ms"] == 4200 and body["total"]["duration_ms"] == 4200  # once per run, not once per call
+    assert body["total"]["cost_usd"] == pytest.approx(0.0075)
+    # filters narrow both endpoints the same way
+    assert (await client.get(f"/api/v1/admin/usage/tasks?agent={a.slug}")).json()["total"]["tasks"] == 1
+    assert (await client.get("/api/v1/admin/usage/tasks?agent=nobody")).json()["rows"] == []
+    assert (await client.get("/api/v1/admin/usage/tasks?model=other-model")).json()["total"]["tasks"] == 0
+    assert (await client.get(f"/api/v1/admin/usage?group_by=model&agent={a.slug}")).json()["total"]["calls"] == 3
+    assert (await client.get("/api/v1/admin/usage?group_by=model&agent=nobody")).json()["rows"] == []
+    agents = (await client.get("/api/v1/admin/usage?group_by=agent")).json()["rows"]
+    assert agents[0]["name_en"] == a.name_en
+    # paging and sort validation
+    assert (await client.get("/api/v1/admin/usage/tasks?limit=1&offset=1")).json()["rows"] == []
+    assert (await client.get("/api/v1/admin/usage/tasks?sort=nope")).status_code == 422
+
+
+@respx.mock
+async def test_usage_tasks_is_admin_only(client, dbs):
+    await login(client, dbs, "worker@friends.test")
+    assert (await client.get("/api/v1/admin/usage/tasks")).status_code == 403

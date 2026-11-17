@@ -21,6 +21,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 - **Department Runs tab (was a placeholder, done in code, not yet committed):** it now lists the department's recent runs (agent, status, summary, time; each opens the agent page on that run). `GET /runs` got a `department` filter and returns the agent names; child runs are hidden. Admins see everyone's runs, others only their own.
 - **Push feedback and the ERP item-group rule (M-61, done in code, not committed):** push status shows on each template; T2, the item picker and Push follow the ERP's Item Group rule per part (doc 05 §16). Runs made before this keep their wrong-group lines: Push now blocks them with the reason, and the engineer picks a fitting Item.
 
+- **Usage page per agent, per model and per task, with time spent per run (FR-USE-06, PRD 1.13; done in code, not committed, not checked in a browser):** `GET /admin/usage` got `agent`/`model` filters, new `GET /admin/usage/tasks` (one row per run, `duration_ms` from the run's active time); page `/admin/usage` has three tables with click-to-filter. Backend usage tests pass (8); frontend `package.test.tsx` has 2 failing tests that are not from this change (other session's work).
+
 ## Next steps
 
 1. **Day 5 (plan first, M-11):** T6 pipeline over child runs (T1 → T2 → T5), the "BOQ to Tender" card, then the Tender chat last (M-53); golden-set run and report (needs Tarek's BOQs); Arabic and phone smoke; user guide; merge the other session's T1 PDF/scan work and re-run all tests.

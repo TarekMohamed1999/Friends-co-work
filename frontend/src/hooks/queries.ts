@@ -51,10 +51,22 @@ export const useDepartmentRuns = (department: string) =>
 export const useProposals = (status?: string) =>
   useQuery({ queryKey: ['proposals', status ?? 'all'], queryFn: () => api.get<Proposal[]>(`${V1}/proposals${status ? `?status=${status}` : ''}`), retry: noRetry4xx, refetchInterval: 60_000 })
 
-export interface UsageRow { key: string; calls: number; input_tokens: number; output_tokens: number; cost_usd: number; cost_egp: number }
+export interface UsageRow { key: string; calls: number; input_tokens: number; output_tokens: number; cost_usd: number; cost_egp: number; name_en?: string; name_ar?: string }
 export interface UsageReport { group_by: string; from: string; to: string; rows: UsageRow[]; total: { calls: number; cost_usd: number; cost_egp: number } }
-export const useUsage = (groupBy: string, from: string, to: string) =>
-  useQuery({ queryKey: ['admin', 'usage', groupBy, from, to], queryFn: () => api.get<UsageReport>(`${V1}/admin/usage?group_by=${groupBy}&from=${from}&to=${to}`), retry: noRetry4xx })
+export interface UsageFilters { agent?: string; model?: string }
+const usageQs = (f: UsageFilters) => `${f.agent ? `&agent=${encodeURIComponent(f.agent)}` : ''}${f.model ? `&model=${encodeURIComponent(f.model)}` : ''}`
+export const useUsage = (groupBy: string, from: string, to: string, filters: UsageFilters = {}) =>
+  useQuery({ queryKey: ['admin', 'usage', groupBy, from, to, filters.agent ?? '', filters.model ?? ''], queryFn: () => api.get<UsageReport>(`${V1}/admin/usage?group_by=${groupBy}&from=${from}&to=${to}${usageQs(filters)}`), retry: noRetry4xx })
+
+export interface UsageTaskRow {
+  id: string; summary: string; status: string; started_at: string | null; parent_run_id: string | null
+  agent: string; agent_name_en: string; agent_name_ar: string; department: string; user: string
+  calls: number; input_tokens: number; output_tokens: number; cost_usd: number; cost_egp: number; models: string[]; duration_ms: number | null
+}
+export interface UsageTasks { rows: UsageTaskRow[]; limit: number; offset: number; total: { tasks: number; calls: number; cost_usd: number; cost_egp: number; duration_ms: number } }
+export type TaskSort = 'cost' | 'date' | 'time'
+export const useUsageTasks = (from: string, to: string, sort: TaskSort, limit: number, filters: UsageFilters = {}) =>
+  useQuery({ queryKey: ['admin', 'usage-tasks', from, to, sort, limit, filters.agent ?? '', filters.model ?? ''], queryFn: () => api.get<UsageTasks>(`${V1}/admin/usage/tasks?from=${from}&to=${to}&sort=${sort}&limit=${limit}${usageQs(filters)}`), retry: noRetry4xx })
 
 export interface BudgetStatus { scope: 'agent' | 'department' | 'user'; id: string; name: string; limit_usd: number; spent_usd: number; pct: number; state: 'ok' | 'alert' | 'blocked' }
 export const useBudgets = (enabled: boolean) =>

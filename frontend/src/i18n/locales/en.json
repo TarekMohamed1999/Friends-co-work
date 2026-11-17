@@ -322,7 +322,27 @@
       "department": "department",
       "user": "user"
     },
-    "parent": "Package (run and its child runs)"
+    "parent": "Package (run and its child runs)",
+    "byAgent": "By agent",
+    "byModel": "By model",
+    "byTask": "By task (one run each)",
+    "overview": "Overview",
+    "filter": "Filtered to",
+    "clear": "Clear",
+    "task": "Task",
+    "models": "Models",
+    "time": "Time spent",
+    "when": "Started",
+    "sortCost": "Highest cost",
+    "sortDate": "Newest",
+    "sortTime": "Longest",
+    "sortBy": "Sort by",
+    "more": "Show more",
+    "child": "Part of a package",
+    "openRun": "Open the run",
+    "tasks": "{{n}} tasks",
+    "hint": "Click an agent or a model to filter the other tables.",
+    "noSummary": "(no summary)"
   },
   "audit": {
     "title": "Audit",

@@ -1,6 +1,8 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.12 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.13 (draft for approval)
+
+> **Changes in 1.13:** the usage page shows cost **per agent, per model and per task** (one run), with the **time spent** on every run, and clicking an agent or a model filters the other tables (FR-USE-06). Why: Tarek asked to see where the money and the time go, not only totals by one grouping at a time.
 
 > **Changes in 1.12:** **every agent shows a to-do list** on its page (FR-AGT-10 widened from "an agent that works through a list"). Code-driven agents (all four Tender agents) declare their steps and the platform writes and advances the list itself; a model-loop agent must call `update_plan` first, and the platform fills a list from the run's steps if it did not. Why: no Tender agent showed a to-do list, because only model-loop agents were given the `update_plan` tool.
 
@@ -249,6 +251,7 @@ Priority: Must / Should / Could. Release: S1, S2, S3 or Later.
 | FR-USE-03 | Monthly budgets per agent and department (and optional per user): alert at 80%, block at 100%; budget events audited. | Must | S1 | BR-07 |
 | FR-USE-04 | Per-run cost cap aborts a runaway run. | Must | S1 | BR-07 |
 | FR-USE-05 | Export usage to Excel. | Should | S2 | BR-07 |
+| FR-USE-06 | The usage page shows cost, tokens and calls per agent, per model and per task (one run, with its agent, user, models and **time spent**); clicking an agent or a model filters the other tables; a task row opens its run. Totals equal the sum of the recorded calls. | Must | S2 | BR-07 |
 
 #### 8.10 Audit and hallucination review (AUD)
 | ID | Requirement | Priority | Release | BR |
