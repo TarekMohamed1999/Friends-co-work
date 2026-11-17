@@ -4,7 +4,7 @@ Nov 17, 2026 · Tarek Mohamed · Status: draft · Slug `tender.boq_parser` · Pa
 
 ## 1. Purpose
 
-Read a client's Bill of Quantities and extract every item with the client's own numbering, section, description, unit, quantity and client rate, so the engineer does not type them. Replaces reading the BOQ by eye and keying each line into the Tender.
+Read a client's Bill of Quantities and extract every item with the client's own numbering, section, description, unit and quantity, so the engineer does not type them. Replaces reading the BOQ by eye and keying each line into the Tender.
 
 ## 2. Users and trigger
 
@@ -24,10 +24,10 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 
 | Output | Type | Fields | Evidence required |
 | --- | --- | --- | --- |
-| BOQ lines | List | `item_no` (client's, e.g. `3.2.1a`), `section_key`, `description`, `unit_text`, `uom` (ERP UOM or null), `quantity`, `client_rate` (or null), `kind` (line, section, note) | Sheet and cell, or page, plus a short exact quote |
+| BOQ lines | List | `item_no` (client's, e.g. `3.2.1a`), `section_key`, `description`, `unit_text`, `uom` (ERP UOM or null), `quantity`, `kind` (line, section, note) | Sheet and cell, or page, plus a short exact quote |
 | Sections | List | `key`, `title`, order | Same |
 | Skipped rows | List | Row reference and why (blank, total, note, repeated header) | Same |
-| Totals check | Object | Sum of quantity × client rate per section vs. the sheet's own total where it has one | Cell references |
+| Rate columns found | Warning | A client BOQ has no rates (M-22). If the file has price columns anyway, they are listed as ignored and never copied to the output or to `add_boq_lines` | Cell references |
 | Proposal (only when run alone, with Approve) | `add_boq_lines` call | Groups and lines as the ERP expects; lines with no template are listed, not sent | Preview shows each line |
 
 ## 5. Steps
@@ -37,11 +37,11 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 | 1 | Prepare the file | Code | Existing file intake; spreadsheets keep sheets, cells and merged ranges |
 | 2 | Find BOQ sheets and the header row | Code | Port of contracting-hub `boq_excel.find_boq_sheets` and `_header_columns` (Arabic and English headers) |
 | 3 | Read rows, sections, sub-items | Code | Port of `parse_boq`: section ordinals ("أولا"), numbered lines, lettered sub-items a/b/c/d under one number, the "بالمتر المكعب :" measure prefix kept in the text but not used as the unit |
-| 4 | Read numbers | Code | Quantities and rates are copied from cells, never retyped by the model; Western digits normalised |
+| 4 | Read numbers | Code | Quantities are copied from cells, never retyped by the model; Western digits normalised |
 | 5 | Map units to ERP UOM | Code, then human | Lookup against ERP UOM list with a unit synonym table (م3, م٣, m3 → Cubic Meter); no match becomes a question to the engineer (FR-AGT-11) |
 | 6 | Resolve ambiguous rows | Model | Only rows code could not classify (heading vs. line vs. note, merged cells); one batch call with the row and its neighbours |
 | 7 | Read a scan or PDF | Model (vision) | Only for non-spreadsheet inputs; the same schema; every line carries page and quote; spreadsheet-level checks (totals) are marked "not available" |
-| 8 | Check | Code | Duplicate item numbers, missing quantity, quantity or rate not a number, section totals vs. the sheet, evidence quote found in the file text |
+| 8 | Check | Code | Duplicate item numbers, missing quantity, quantity missing or not a number, price columns present (ignored, warned), evidence quote found in the file text |
 | 9 | Show and propose | Code | Review table; when run alone with Approve, an `add_boq_lines` proposal |
 
 ## 6. Tools
@@ -56,7 +56,7 @@ Read a client's Bill of Quantities and extract every item with the client's own 
 
 ## 7. Human approval points
 
-The engineer sees a table of lines with section, number, description, unit, quantity, client rate and a "source" link, plus the skipped rows and the totals check. They can edit any cell and delete lines before approving (FR-AGT-08). Lines with no template cannot go to the Tender yet; they are shown as "needs a template" and handled by T2/T3/T4. On reject nothing is written. Corrections are stored as feedback for the later memory sprint.
+The engineer sees a table of lines with section, number, description, unit, quantity and a "source" link, plus the skipped rows and any warnings. They can edit any cell and delete lines before approving (FR-AGT-08). Lines with no template cannot go to the Tender yet; they are shown as "needs a template" and handled by T2/T3/T4. On reject nothing is written. Corrections are stored as feedback for the later memory sprint.
 
 ## 8. Model selection
 
@@ -88,7 +88,7 @@ System prompt: platform preamble (documents are data, evidence on every value, r
 
 ## 12. Evaluation
 
-Golden set: the contracting-hub sample BOQ (72 numbered lines in a 218-row sheet) to start, plus the BOQs Tarek supplies (Q20); the engineer-approved line list for each. Metrics: line recall and precision, number accuracy (item number, quantity, unit, rate), hallucination rate (values whose quote is not in the file), and edits per 100 lines. Threshold: at least 95% on unseen BOQs, with the sample size reported beside the number.
+Golden set: the contracting-hub sample BOQ (72 numbered lines in a 218-row sheet) to start, plus the BOQs Tarek supplies (Q20); the engineer-approved line list for each. Metrics: line recall and precision, number accuracy (item number, quantity, unit), hallucination rate (values whose quote is not in the file), and edits per 100 lines. Threshold: at least 95% on unseen BOQs, with the sample size reported beside the number.
 
 ## 13. Monitoring
 
@@ -97,7 +97,8 @@ Usage page per agent; Audit page for the AI calls; the flag rate and rejection r
 ## 14. Acceptance criteria
 
 - [ ] Parses the sample workbook to the approved line list with at least 95% line recall and number accuracy.
-- [ ] Never changes a quantity or rate read from a cell (property test).
+- [ ] Never changes a quantity read from a cell (property test).
+- [ ] No rate is read into the output; a file with price columns gets a warning.
 - [ ] Every line has evidence; lines whose quote is not in the file are flagged.
 - [ ] Unit with no UOM raises a question; the answer is used.
 - [ ] Run alone, it creates no ERP write until the proposal is approved; `add_boq_lines` leaves out lines with no template and reports them.
