@@ -62,6 +62,14 @@ describe('TitleResult', () => {
     expect(await screen.findByText(/no ERP item code/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Create/ })).toBeDisabled()
   })
+  it('the breakdown warnings go away as soon as the item is fixed, before saving', () => {
+    const problem = 'breakdown line 1 (Paint): no ERP item code, enter an existing item'
+    const l = line('1', { blocked: true, problems: [problem], breakdown: [{ table: 'material_items', item: null, item_label: 'Paint', qty_per_unit: 1, source: 'model knowledge – check', options: [{ item: 'PNT-1', item_label: 'Paint white' }] }] })
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([l])} />)
+    expect(screen.getByText(problem)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Use Paint white (PNT-1)' }))
+    expect(screen.queryByText(problem)).toBeNull()
+  })
   it('an older version is read only', () => {
     renderWith(<TitleResult runId="r1" readOnly output={out([line('1')])} />)
     expect(screen.queryByRole('button', { name: 'Push' })).toBeNull()

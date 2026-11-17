@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, V1 } from '@/api/client'
-import type { PushPlan, PushResult, RunProposal, TitleLine, TitleOutput } from '@/api/types'
+import type { BreakdownLine, PushPlan, PushResult, RunProposal, TitleLine, TitleOutput } from '@/api/types'
 import { BreakdownEditor } from '@/components/breakdown'
 import { ErrorNote } from '@/components/states'
 import { Button } from '@/components/ui/button'
@@ -18,10 +18,28 @@ export type Target = { numbers: string[]; approved: boolean }
 const CONTENT: (keyof TitleLine)[] = ['template_name', 'breakdown', 'uom', 'description']
 
 /** Edits of proposed templates, kept until saved. A line whose content changed cannot be approved or pushed until the server has checked it again. */
+/** The breakdown checks of the server (no ERP item, no quantity), run on the screen too, so a warning goes away as soon as its cause is fixed. The server checks again on Save. */
+export function breakdownProblems(breakdown: BreakdownLine[]): string[] {
+  const out: string[] = []
+  breakdown.forEach((b, i) => {
+    if (!(b.item ?? '').trim()) out.push(`breakdown line ${i + 1} (${b.item_label || '?'}): no ERP item code, enter an existing item`)
+    if (!b.qty_per_unit || b.qty_per_unit <= 0) out.push(`breakdown line ${i + 1}: quantity per unit must be more than 0`)
+  })
+  return out
+}
+
 export function useTitleEdits(lines: TitleLine[]) {
   const [edits, setEdits] = useState<Record<string, Partial<TitleLine>>>({})
   const merged = useMemo(() => lines.map((l) => ({ ...l, ...edits[l.boq_item_no] })), [lines, edits])
-  const edit = (no: string, patch: Partial<TitleLine>) => setEdits((e) => ({ ...e, [no]: { ...e[no], ...patch } }))
+  const edit = (no: string, patch: Partial<TitleLine>) => setEdits((e) => {
+    let p = patch
+    if (patch.breakdown) { // the breakdown warnings follow the breakdown at once; the title checks stay as the server gave them
+      const base = { ...lines.find((l) => l.boq_item_no === no), ...e[no] } as TitleLine
+      const problems = [...(base.problems ?? []).filter((x) => !x.startsWith('breakdown line')), ...breakdownProblems(patch.breakdown)]
+      p = { ...patch, problems, blocked: problems.length > 0 && base.decision === 'new' }
+    }
+    return { ...e, [no]: { ...e[no], ...p } }
+  })
   const changedContent = (no: string) => CONTENT.some((k) => edits[no] && k in (edits[no] as object))
   return { edits, merged, edit, dirty: Object.keys(edits).length > 0, changedContent, clear: () => setEdits({}) }
 }
