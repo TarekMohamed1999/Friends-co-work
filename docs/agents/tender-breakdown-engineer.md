@@ -37,7 +37,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | 3 | Choose the match | Model | Given the line and its shortlist, choose one or "none" with a reason; a vote of more than one reading may be used if the golden set shows it helps (hub `vote.py`) |
 | 4 | Check | Code | Unit must agree (or be convertible); every number in the template name must appear in the BOQ text or the line is flagged; a "none" with a very close template raises a question |
 | 5 | Ask when more than one template fits | Human | The agent **asks, it does not pick** (M-27): when two or more candidates are plausible, a question shows the BOQ line and each candidate (title, unit, description) with "neither" (FR-AGT-11). The margin that counts as "plausible" is set from the golden set. One question per line, batched on one screen |
-| 6 | Build a breakdown for "none" | Model | From the closest existing templates' breakdowns first; model knowledge **is allowed to suggest** what is missing (M-27), always labelled "model knowledge – check", shown as a suggestion the engineer accepts or edits, never applied silently. An accepted suggestion goes to T4 as a breakdown with **rate 0**: templates are not priced, prices are set on the Tender (M-29) |
+| 6 | Build a breakdown for "none" | Model | **Considers the tools and equipment the work needs, as well as the materials** (and labour and subcontract), so the equipment part is not left empty (M-37). From the closest existing templates' breakdowns first; model knowledge **is allowed to suggest** what is missing (M-27), always labelled "model knowledge – check", shown as a suggestion the engineer accepts or edits, never applied silently. An accepted suggestion goes to T4 as a breakdown with **rate 0**: templates are not priced, prices are set on the Tender (M-29) |
 | 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); no match becomes "create resource item" (labour, subcontract, equipment) or "material gap" |
 | 8 | Get the title and hand over | Code, calling T3 | For each "none" line T2 **calls T3 for the template title** (M-34), so the proposed template is the title plus its breakdown together. Matches go to T5. The results screen then shows each proposed template with **Push** (that template) and **Push approved** (all approved ones), which create the templates in the ERP (M-33, M-34) |
 
@@ -70,7 +70,7 @@ BOQ text and template names (company know-how). Sent only through the zero-reten
 
 ## 10. Prompts
 
-Platform preamble, then: the ERP's templates are the source of truth; choose only from the shortlist given; never invent a template name; say "none" when unsure; label every breakdown line with its source. Prompt version `t2-1`. Rules from `docs/template-rules.md` apply to anything named.
+Platform preamble, then: the ERP's templates are the source of truth; choose only from the shortlist given; never invent a template name; say "none" when unsure; label every breakdown line with its source; for each work item think through all four parts, **including the tools and equipment used (for example a concrete pump, vibrator, scaffolding, excavator, compressor), not only the materials** (M-37). Prompt version `t2-1`. Rules from `docs/template-rules.md` apply to anything named.
 
 ## 11. Failure modes
 
