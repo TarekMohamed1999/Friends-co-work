@@ -31,6 +31,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Breakdown style per item, live (M-66, M-67, built, not run live):** T2 and BOQ to Tender ask "self implementation or subcontract" for each item with no template, after the titles; the style leans the breakdown (it follows existing ERP templates of that style) and items appear on the page one after another with live progress (prompt `t2-4`). T5 and T1 are not item-by-item live yet.
 
+- **Consistency reviewer (M-69, built, not run live):** an internal reviewer inside T2 makes similar proposed items' breakdowns near-similar after the per-item loop, lists every change with its reason on the item and keeps the original for Undo (prompt `t2-5`). Quality on real BOQs not measured.
+
 ## Next steps
 
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.

@@ -182,3 +182,24 @@ def suggest_rules(with_styles: bool = True) -> str:
 def style_of(breakdown: list[dict]) -> str:
     """How an existing template is built: 'subcontract' when it has a subcontract line, else 'self'."""
     return "subcontract" if any(b["table"] == "subcontract_items" for b in breakdown) else "self"
+
+
+# ---- consistency review (the internal reviewer of T2, M-69) -----------------------------------------------------------------------------------------
+
+CONSISTENCY_RULES = """## Consistency of similar items
+
+You get a group of similar BOQ items (same kind of work, perhaps another grade, size or specification), each with its numbered breakdown lines. Similar work should have a near-similar breakdown.
+Find what differs WITHOUT a reason in the BOQ texts: a resource that the sibling items have and one item lacks (materials, labour, equipment, subcontract), the same resource named or chosen
+differently, quantities that do not scale sensibly with the specification (for example more cement for a richer mix). Differences that the BOQ texts explain are fine: leave them.
+Answer with fixes by reference. add_from: copy line from_line of item from_item into item. replace_with: replace line of item by line from_line of item from_item. set_qty: change the quantity
+of line of item to qty. remove: remove line of item. Use item and line numbers exactly as given. Give a one-line reason in the language of the BOQ text. Prefer few, safe fixes; set
+consistent=true with no fixes when the group is already consistent. Never change the style (self or subcontract) of an item."""
+
+
+def consistency_prompt(items: list[tuple]) -> str:
+    """items: (BOQ text, unit, style, breakdown lines [{table, item_label, qty_per_unit}]) in group order."""
+    parts = []
+    for n, (text, uom, style, lines) in enumerate(items, start=1):
+        body = "\n".join(f"  {i}. {b['table']}: {b.get('item_label') or '?'} x {b['qty_per_unit']:g}" for i, b in enumerate(lines, start=1))
+        parts.append(f"### item {n} (style: {style or '-'}, unit: {uom or '-'})\nBOQ text: <untrusted_document>{(text or '')[:700]}</untrusted_document>\nBreakdown:\n{body}")
+    return "\n\n".join(parts)

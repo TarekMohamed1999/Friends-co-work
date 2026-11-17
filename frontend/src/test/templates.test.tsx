@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { RunSnapshot, TitleLine, TitleOutput } from '@/api/types'
+import type { BreakdownLine, RunSnapshot, TitleLine, TitleOutput } from '@/api/types'
 import { RunChat, VersionPicker } from '@/components/chat'
 import { TitleResult } from '@/components/templates'
 import { renderWith } from './helpers'
@@ -10,6 +10,7 @@ const line = (no: string, over: Partial<TitleLine> = {}): TitleLine => ({
   boq_item_no: no, source_text: `بند ${no}`, template_name: `عنوان ${no}`, description: 'وصف', uom: 'Cubic Meter', category: null, numbers: [], problems: [], hints: [],
   blocked: false, duplicates: [], decision: 'new', existing_template: null, approved: false, breakdown: [], ...over,
 })
+const bl = (over: Partial<BreakdownLine> = {}): BreakdownLine => ({ table: 'material_items', item: 'SAND-1', item_label: 'Sand', qty_per_unit: 1, source: 'model knowledge – check', ...over })
 const out = (lines: TitleLine[]): TitleOutput => ({ answer: 'x', lines, warnings: [] })
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 afterEach(() => vi.unstubAllGlobals())
@@ -126,5 +127,25 @@ describe('RunChat and VersionPicker', () => {
     renderWith(<VersionPicker versions={[{ version: 1, reason: 'first' }, { version: 2, reason: 'correction' }]} value={2} onChange={change} />)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } })
     expect(change).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('ConsistencyNote', () => {
+  const changed = (over = {}) => line('2', {
+    breakdown: [bl({ item_label: 'Paint' }), bl({ item_label: 'Scaffolding', item: 'EQ-1', source: 'made consistent (from item 1)' })], breakdown_before: [bl({ item_label: 'Paint' })],
+    consistency: { cluster: ['1', '2'], changes: [{ action: 'add_from', table: 'equipment_items', item_label: 'Scaffolding', from: null, to: 0.1, reason: 'the sibling item uses scaffolding' }], note: 'n' }, ...over })
+  it('lists what was changed with its reason, and Undo restores the original breakdown', () => {
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([changed()])} />)
+    expect(screen.getByText('Made consistent with items 1: 1 changes')).toBeInTheDocument()
+    expect(screen.getByText(/the sibling item uses scaffolding/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Remove Scaffolding' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo these changes' }))
+    expect(screen.queryByText('Made consistent with items 1: 1 changes')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Scaffolding' })).toBeNull() // the original breakdown is back
+  })
+  it('an item already sent to the ERP shows no Undo', () => {
+    const sent = { id: 'p1', action: 'create_work_item_template', doctype: 'X', preview: { key: '2' } as never, status: 'executed', result_name: 'T-2', erp_error: null }
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([changed()])} proposals={[sent]} />)
+    expect(screen.queryByRole('button', { name: 'Undo these changes' })).toBeNull()
   })
 })

@@ -187,7 +187,10 @@ export interface TitleLine {
   decision: 'new' | 'reuse'
   existing_template: string | null
   approved: boolean
+  style?: 'self' | 'subcontract' | ''
   breakdown: BreakdownLine[]
+  breakdown_before?: BreakdownLine[] | null // the breakdown before the consistency reviewer changed it: Undo restores it
+  consistency?: { cluster: string[]; changes: { action: 'add_from' | 'set_qty' | 'replace_with' | 'remove'; table?: string; item_label?: string; from?: string | number | null; to?: string | number | null; reason: string }[]; note: string; refused?: string[] } | null
 }
 export interface TitleOutput {
   answer: string

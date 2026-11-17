@@ -12,6 +12,7 @@ from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import breakdown as bd
 from app.agents.departments.tender import item_rag
+from app.agents.departments.tender.consistency import ConsistencyReviewer
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, read_templates
 from app.agents.departments.tender.item_map import map_item
 from app.agents.departments.tender.item_summariser import ItemSummariser, TitleLine, recheck
@@ -74,7 +75,7 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-4"
+    prompt_version = "t2-5"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
@@ -170,7 +171,8 @@ class BreakdownEngineer(AgentDefinition):
     def plan_steps(self, ctx) -> list[str]:
         return localized(ctx, [("Read the BOQ lines and the ERP templates", "قراءة بنود جدول الكميات وقوالب النظام"), ("Match each line to a template (ask when two fit)", "مطابقة كل بند مع قالب (والسؤال عند تساوي قالبين)"),
                                ("Let the model choose among close matches", "ترك النموذج يختار بين المطابقات القريبة"), ("Write titles and check duplicates", "كتابة العناوين وفحص التكرار"),
-                               ("Choose the breakdown style and build breakdowns", "اختيار نمط التفصيل وبناء التفصيل"), ("Prepare the result", "تجهيز النتيجة")])
+                               ("Choose the breakdown style and build breakdowns", "اختيار نمط التفصيل وبناء التفصيل"),
+                               ("Check consistency across similar items", "فحص الاتساق بين البنود المتشابهة"), ("Prepare the result", "تجهيز النتيجة")])
 
     async def run_code(self, ctx: AgentContext) -> dict:
         if (ctx.fields.get("boq_run") or "").strip():
@@ -281,7 +283,12 @@ class BreakdownEngineer(AgentDefinition):
                 ctx.remember("gaps", sorted(gaps))
                 ctx.remember("items", item_cache)
                 await ctx.publish_partial(snapshot(f"Working: {len(done)} of {len(none_lines)} items done."))
+        await ctx.plan_to(5)
+        if len(done) >= 2:  # the internal reviewer: similar items get near-similar breakdowns, with every change listed and undoable (M-69)
+            async def progress():
+                await ctx.publish_partial(snapshot(f"Checking consistency: {len(done)} items."))
+            await ConsistencyReviewer().run(ctx, done, {ln.no: ln.source for ln in none_lines}, progress)
         answer = (f"طُوبق {matched} بندًا مع قوالب؛ {len(none_ids)} بلا قالب وقد اقتُرح لها قالب بتفصيله للمراجعة." if ar
                   else f"{matched} lines matched to templates; {len(none_ids)} have no template and got a proposed template with its breakdown to review.")
-        await ctx.plan_to(5)
+        await ctx.plan_to(6)
         return snapshot(answer)

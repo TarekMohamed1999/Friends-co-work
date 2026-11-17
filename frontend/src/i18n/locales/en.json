@@ -542,7 +542,8 @@
       "self": "self implementation",
       "subcontract": "subcontract"
     },
-    "sentCount": "Sent to ERP: {{done}} of {{total}} proposed templates"
+    "sentCount": "Sent to ERP: {{done}} of {{total}} proposed templates",
+    "consistencyCount": "Consistency: {{count}} items adjusted to match similar items"
   },
   "pricing": {
     "rules": "Prices from the last {{days}} days, in {{currency}}.",
@@ -599,5 +600,15 @@
     "removeFile": "Remove the file",
     "send": "Send",
     "noAnswer": "No answer came back. Please ask again."
+  },
+  "consistency": {
+    "note": "Made consistent with items {{items}}: {{count}} changes",
+    "undo": "Undo these changes",
+    "action": {
+      "add_from": "Added",
+      "set_qty": "Quantity changed",
+      "replace_with": "Replaced",
+      "remove": "Removed"
+    }
   }
 }

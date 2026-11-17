@@ -466,3 +466,10 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 
 - The breakdown checks (no item code, no quantity) also run on the screen (`breakdownProblems`), so a warning goes when its cause is fixed. `breakdown` no longer counts as content that needs the server's recheck before approving; a changed title, unit or description still does. **Push, Push approved and Add all save first** (`afterSave` / `pushAfterSave`) and then open the confirmation, whose preview is the server's own check (it still blocks an item the ERP would refuse).
 - **Sent field:** an item whose push proposal is `executed` shows "Sent to ERP as template: <name>" (`SentField`), turns green and is locked (no approve, title or breakdown edit, no second Push); the review header counts "Sent to ERP: k of n proposed templates". The state is read from the run's proposals, so it survives a reload. Frontend 86 tests.
+
+### Consistency reviewer (Nov 17, 2026, M-69)
+
+- **Built:** `consistency.py` (`clusters`, `apply_fixes`, `ConsistencyReviewer`), run by T2 as plan step 5 after the per-item loop (live progress per group through `publish_partial`). Output: `TitleLine.breakdown_before`, `TitleLine.consistency`. T2 prompt `t2-5`.
+- **Screen:** the item card lists the changes with their reasons ("Made consistent with items 1: N changes") and has **Undo** (restores `breakdown_before`, client side, saved with the next Save or Push); a sent item shows none; the review header counts the adjusted items.
+- **Tests:** `test_consistency.py` (8: grouping rules and caps, fix verification, bounds, duplicates, change cap, through T2 with the original kept and the change listed, consistent group unchanged, no review without similar items, replay does not ask again, audit counts only, no ERP write); frontend note and Undo tests. Backend 301, frontend 88.
+- **Not run live;** the quality of the model's fixes on real BOQs is not measured.

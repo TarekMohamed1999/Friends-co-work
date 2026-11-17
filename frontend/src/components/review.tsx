@@ -74,6 +74,9 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span dir="auto">{t('review.gaps', { items: output.material_gaps.join(', ') })}</span>
         </p>
       )}
+      {tpl.merged.some((l) => l.consistency?.changes.length) && (
+        <p role="status" className="text-sm text-muted-foreground">{t('review.consistencyCount', { count: tpl.merged.filter((l) => l.consistency?.changes.length).length })}</p>
+      )}
       {tpl.merged.some((l) => l.decision === 'new') && (
         <p role="status" className="text-sm text-muted-foreground">{t('review.sentCount', { done: tpl.merged.filter((l) => pushStates(run.proposals)[l.boq_item_no]?.status === 'executed').length, total: tpl.merged.filter((l) => l.decision === 'new').length })}</p>
       )}

@@ -16,7 +16,7 @@ Status: **Sprint 1 built** (platform skeleton: sign-in with ERP, departments, ag
 | 06 | [User guide: Tender tab](docs/06-user-guide-tender.md) · [Arabic](docs/06-user-guide-tender.ar.md) | How a Tender engineer uses BOQ to Tender and the single agents |
 | — | [ERP method spec](docs/erp/01-update-tender-resource-rates.md) | New contracting API method for the pricing agent, for the ERP developer |
 | — | [ERP method spec: contract rates](docs/erp/02-get-subcontract-rates.md) | Withdrawn (M-58): contract prices are read by the pricing agent's service account instead |
-| — | [Agent specs](docs/agents/) | One per agent: T1 [parser](docs/agents/tender-boq-parser.md), T2 [breakdown](docs/agents/tender-breakdown-engineer.md), T3 [summariser](docs/agents/tender-item-summariser.md), T4 [pusher](docs/agents/tender-template-pusher.md), T5 [pricing](docs/agents/tender-pricing.md), T6 [orchestrator](docs/agents/tender-orchestrator.md) |
+| — | [Agent specs](docs/agents/) | One per agent: T1 [parser](docs/agents/tender-boq-parser.md), T2 [breakdown](docs/agents/tender-breakdown-engineer.md), T3 [summariser](docs/agents/tender-item-summariser.md), T4 [pusher](docs/agents/tender-template-pusher.md), T5 [pricing](docs/agents/tender-pricing.md), T2b [consistency reviewer](docs/agents/tender-breakdown-consistency.md), T6 [orchestrator](docs/agents/tender-orchestrator.md) |
 | — | [Install guide](deploy/INSTALL.md) | Production install with Docker Compose |
 
 The **BRD & PRD is the roadmap**; each sprint's **technical design** says how it is built.

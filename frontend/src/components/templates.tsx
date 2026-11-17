@@ -55,6 +55,25 @@ export function pushStates(proposals: RunProposal[] | undefined): Record<string,
   return out
 }
 
+/** What the consistency reviewer changed on this item to match its similar items (M-69), each change with its reason, and Undo to get the original breakdown back. */
+export function ConsistencyNote({ tpl, readOnly, onUndo }: { tpl: TitleLine; readOnly: boolean; onUndo: () => void }) {
+  const { t } = useTranslation()
+  const c = tpl.consistency
+  if (!c || c.changes.length === 0) return null
+  const others = c.cluster.filter((n) => n !== tpl.boq_item_no).join(', ')
+  return (
+    <div role="status" className="flex flex-col gap-1.5 rounded-lg border border-gold/50 bg-gold-soft/40 px-3 py-2 text-xs">
+      <p className="font-semibold">{t('consistency.note', { items: others, count: c.changes.length })}</p>
+      <ul className="flex list-disc flex-col gap-0.5 ps-5">
+        {c.changes.map((ch, i) => (
+          <li key={i} dir="auto">{t(`consistency.action.${ch.action}`)}: <span className="font-medium">{ch.item_label ?? ''}</span>{ch.from != null || ch.to != null ? <span dir="ltr" className="text-muted-foreground"> ({ch.from ?? '—'} → {ch.to ?? '—'})</span> : null} · <span className="text-muted-foreground">{ch.reason}</span></li>
+        ))}
+      </ul>
+      {!readOnly && tpl.breakdown_before && <Button type="button" variant="outline" className="h-9 w-fit" onClick={onUndo}>{t('consistency.undo')}</Button>}
+    </div>
+  )
+}
+
 /** The field that says an item is in the ERP: shown on the item once its template was created, with the template's name. */
 export function SentField({ name }: { name: string }) {
   const { t } = useTranslation()
@@ -115,6 +134,7 @@ export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, on
               {l.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
               {l.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
               {dirtyLine && <span className="block text-xs text-muted-foreground">{t('templates.saveToCheck')}</span>}
+              {l.decision === 'new' && !sent && <ConsistencyNote tpl={l} readOnly={readOnly} onUndo={() => onEdit(l.boq_item_no, { breakdown: l.breakdown_before ?? l.breakdown, breakdown_before: null, consistency: null, approved: false })} />}
               {l.decision === 'new' && <BreakdownEditor lines={l.breakdown} readOnly={readOnly || sent} onChange={(b) => onEdit(l.boq_item_no, { breakdown: b, approved: false })} />}
             </li>
           )
