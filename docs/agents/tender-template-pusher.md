@@ -32,7 +32,7 @@ After the engineer approves titles and breakdowns, create the missing Work Item 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
 | 1 | Plan the writes | Code | Resource items first, then templates, then Tender lines; skip anything that already exists (the ERP methods report `reused`) |
-| 2 | Check | Code | Template rules checks repeated; for a priced breakdown the total equals the expected total within 0.05 (the ERP enforces it too); a zero-rate breakdown is sent without `expected_total`; every item exists or is in the create list; materials with no Item are flagged and excluded |
+| 2 | Check | Code | Template rules checks repeated; every breakdown line is sent with rate 0 and no `expected_total`: **T4 never prices; pricing is only the pricing agent's job (T5), on the Tender (M-29)**; every item exists or is in the create list; materials with no Item are flagged and excluded |
 | 3 | Propose | Code | Each write becomes a proposal in a single package (FR-APR-06) |
 | 4 | Execute on approval | Code | The platform's executor runs them in order as the approving user; a failure stops the rest and reports which ran |
 
