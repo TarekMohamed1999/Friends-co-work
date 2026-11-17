@@ -13,7 +13,7 @@ from app.models import Agent, AgentGrant, Run, RunQuestion
 from app.services import runs
 from tests.helpers import ERP
 from tests.test_pause_resume import LLM
-from tests.test_runs import _setup
+from tests.test_runs import _setup, completion
 
 SLUG = "tender.boq_parser"
 TEMPLATES = f"{ERP}/api/method/contracting.contracting.api.external.v1.list_work_item_templates"
@@ -200,3 +200,120 @@ async def test_a_paused_step_is_not_shown_as_failed_and_the_file_is_not_flattene
     await runs.execute(uuid.UUID(rid), token)
     steps = (await dbs.execute(select(RunStep).where(RunStep.run_id == uuid.UUID(rid)).order_by(RunStep.seq))).scalars().all()
     assert [(s.label, s.state) for s in steps] == [("Reading the BOQ", "done")]  # no "Reading the uploaded file": nothing goes to a model
+
+
+# ---- scanned pages and images: a fake model transcribes, code checks ---------------------------------------------------------------------------
+
+def scanned_pdf(pages: int = 1, text_first: bool = False) -> bytes:
+    """tests/data/boq_ar.pdf printed to an image-only PDF (a scan); with text_first, page 1 keeps its text layer and page 2 is the scan."""
+    import io
+    from pathlib import Path
+
+    import pypdfium2 as pdfium
+    src = Path(__file__).parent / "data" / "boq_ar.pdf"
+    page = pdfium.PdfDocument(str(src))[0]
+    img = page.render(scale=1.2).to_pil().convert("RGB")
+    out = io.BytesIO()
+    img.save(out, "PDF", save_all=True, append_images=[img] * (pages - 1))
+    return out.getvalue()
+
+
+def scan_page(rows, readable=True):
+    return {"readable": readable, "rows": rows}
+
+
+def srow(kind="line", item_no=None, description="", unit=None, qty=None, quote=None, confidence=0.95):
+    return {"kind": kind, "item_no": item_no, "description": description, "unit": unit, "quantity_text": qty, "quote": quote, "confidence": confidence}
+
+
+GOOD_PAGE = scan_page([
+    srow("section", description="أولا : أعمال ترابية"),
+    srow(item_no="1", description="بالمتر المكعب : حفر للاساسات", unit="م3", qty="1,200", quote="م3 1,200"),
+    srow(item_no="2", description="ردم بالرمال", unit="م3", qty="50", quote="م3 50", confidence=0.4),  # not sure of the digits
+    srow(item_no="3", description="نقل ناتج الحفر", unit="م3", qty="٣٠٠", quote="م3 ٣٠٥"),  # the digits are not in its quote
+])
+
+
+def fake_vision(pages_json, seen=None):
+    def respond(request):
+        body = json.loads(request.content)
+        if seen is not None:
+            seen.append(body)
+        return completion({"content": json.dumps(pages_json)})
+    return respond
+
+
+async def test_a_scanned_pdf_is_read_by_the_model_and_doubtful_quantities_are_flagged(client, dbs, t1):
+    seen: list = []
+    t1["llm"].mock(side_effect=fake_vision(GOOD_PAGE, seen))
+    rid, token = await post_pdf(client, t1, scanned_pdf())
+    done = await finish_with_answers(client, t1, rid, token, [])
+    assert done["status"] == "completed", done
+    out = done["output"]
+    by = {x["boq_item_no"]: x for x in out["lines"]}
+    assert [x["boq_item_no"] for x in out["lines"]] == ["1.1", "1.2", "1.3"]
+    assert by["1.1"]["quantity"] == 1200.0 and by["1.1"]["needs_check"] is False and by["1.1"]["page"] == 1
+    assert by["1.1"]["evidence"] == {"source": "page 1", "cell": "page 1", "quote": "م3 1,200"}
+    assert by["1.2"]["needs_check"] is True and "low confidence" in " ".join(by["1.2"]["problems"])
+    assert by["1.3"]["needs_check"] is True and "not found in the quoted text" in " ".join(by["1.3"]["problems"])
+    assert {w["type"] for w in out["warnings"]} >= {"scan_read", "scan_check"}
+    assert len(seen) == 1 and "image_url" in json.dumps(seen[0])  # one page, one call, with the image
+
+
+async def test_the_page_is_remembered_so_a_question_does_not_pay_twice(client, dbs, t1):
+    page = scan_page([srow(item_no="1", description="تركيب باب", unit="مقطوعية", qty="2", quote="2")])
+    llm = t1["llm"].mock(side_effect=fake_vision(page))
+    rid, token = await post_pdf(client, t1, scanned_pdf())
+    done = await finish_with_answers(client, t1, rid, token, ["Nos"])  # the unit has no ERP match: one question, then the run replays
+    assert done["status"] == "completed" and llm.call_count == 1
+
+
+async def test_a_page_the_model_cannot_read_is_listed_and_the_rest_is_kept(client, dbs, t1):
+    pages = iter([GOOD_PAGE, scan_page([], readable=False)])
+    t1["llm"].mock(side_effect=lambda req: completion({"content": json.dumps(next(pages))}))
+    rid, token = await post_pdf(client, t1, scanned_pdf(pages=2))
+    done = await finish_with_answers(client, t1, rid, token, [])
+    assert done["status"] == "completed" and len(done["output"]["lines"]) == 3
+    assert any(w["type"] == "pages_not_read" and "2" in w["message"] for w in done["output"]["warnings"])
+
+
+async def test_an_image_is_read_like_a_scanned_page(client, dbs, t1):
+    import io
+
+    from PIL import Image
+    t1["llm"].mock(side_effect=fake_vision(GOOD_PAGE))
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 600), "white").save(buf, "PNG")
+    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=t1["csrf"], files={"file": ("page.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 202, r.text
+    (_, (rid, token)), = t1["jobs"]
+    t1["jobs"].clear()
+    done = await finish_with_answers(client, t1, rid, token, [])
+    assert done["status"] == "completed", done["error"]
+    assert [x["quantity"] for x in done["output"]["lines"]] == [1200.0, 50.0, 300.0]
+    assert done["output"]["sheet"] == "scan" and done["output"]["lines"][0]["evidence"]["source"] == "page 1"
+
+
+async def test_with_the_ocr_reader_the_ocr_server_reads_the_page_and_the_model_gets_only_text(client, dbs, t1):
+    from app.services import settings as settings_svc
+    await settings_svc.put(dbs, "scan.reader", "ocr_service", None)
+    await settings_svc.put(dbs, "scan.ocr_url", "http://ocr.test:8080", None)
+    await dbs.commit()
+    ocr = respx.post("http://ocr.test:8080/v1/chat/completions").mock(return_value=httpx.Response(200, json={"choices": [{"message": {
+        "content": "<table><tr><td>1</td><td>حفر للاساسات</td><td>م3</td><td>1,200</td></tr></table>"}}]}))
+    seen: list = []
+    t1["llm"].mock(side_effect=fake_vision(GOOD_PAGE, seen))
+    rid, token = await post_pdf(client, t1, scanned_pdf())
+    done = await finish_with_answers(client, t1, rid, token, [])
+    assert done["status"] == "completed" and ocr.call_count == 1
+    assert "image_url" not in json.dumps(seen[0]) and "<table>" in json.dumps(seen[0], ensure_ascii=False)  # the model saw the OCR text, not the image
+    assert any("OCR model" in w["message"] for w in done["output"]["warnings"])
+
+
+def test_scan_settings_are_validated():
+    from app.services import settings as svc
+    assert svc.validate("scan.reader", "ocr_service") == "ocr_service"
+    for key, bad in (("scan.reader", "magic"), ("scan.ocr_url", "ocr.local:8080"), ("scan.min_confidence", 0), ("scan.min_confidence", 1.5)):
+        with pytest.raises(svc.SettingError):
+            svc.validate(key, bad)
+    assert svc.validate("scan.ocr_url", None) is None and svc.validate("scan.min_confidence", 0.7) == 0.7

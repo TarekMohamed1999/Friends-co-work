@@ -80,3 +80,5 @@ export interface SystemHealth {
 }
 export const useHealth = (enabled = true) =>
   useQuery({ queryKey: ['admin', 'health'], queryFn: () => api.get<SystemHealth>(`${V1}/admin/health`), enabled, retry: noRetry4xx, refetchInterval: 60_000 })
+
+export const useAdminSettings = () => useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<Record<string, unknown>>(`${V1}/admin/settings`), retry: noRetry4xx })

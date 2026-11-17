@@ -23,6 +23,11 @@ DEFAULTS: dict[str, object] = {
     "pricing.pick": "average",  # average | last | lowest; the engineer can change it per line
     "pricing.scope": "company",
     "fx.usd_egp": {"rate": 47.1254, "as_of": "2026-11-16"},
+    # How T1 reads scanned pages and images (admin, in the app). The model for "vision_model" is the BOQ parser agent's own model.
+    "scan.reader": "vision_model",  # vision_model: the agent's model reads the page | ocr_service: an OCR server reads it, then the agent's model structures it
+    "scan.ocr_url": None,  # base URL of the OCR server, e.g. http://localhost:8080
+    "scan.ocr_model": None,  # model name to send to the OCR server (optional)
+    "scan.min_confidence": 0.8,  # a model-read quantity below this is flagged "check this quantity"
     "budget.alert_pct": 80,
     "session.idle_hours": 8,
     "branding.logo_path": None,
@@ -35,7 +40,7 @@ RANGES = {
     "budget.alert_pct": (int, 1, 100), "session.idle_hours": (int, 1, 60),
     "question.expiry_hours": (int, 1, 720), "pricing.max_age_days": (int, 1, 3650),
 }
-CHOICES = {"pricing.pick": ("average", "last", "lowest"), "pricing.scope": ("company", "project")}
+CHOICES = {"pricing.pick": ("average", "last", "lowest"), "pricing.scope": ("company", "project"), "scan.reader": ("vision_model", "ocr_service")}
 
 
 class SettingError(ValueError):
@@ -51,6 +56,12 @@ def validate(key: str, value):
             raise SettingError(f"{key} must be a whole number between {lo} and {hi}")
     if key in CHOICES and value not in CHOICES[key]:
         raise SettingError(f"{key} must be one of: {', '.join(CHOICES[key])}")
+    if key == "scan.ocr_url" and value is not None and (not isinstance(value, str) or not value.startswith(("http://", "https://"))):
+        raise SettingError("scan.ocr_url must start with http:// or https://")
+    if key == "scan.ocr_model" and value is not None and not isinstance(value, str):
+        raise SettingError("scan.ocr_model must be text")
+    if key == "scan.min_confidence" and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1):
+        raise SettingError("scan.min_confidence must be a number above 0 and at most 1")
     if key == "fx.usd_egp":
         if not isinstance(value, dict) or not isinstance(value.get("rate"), (int, float)) or value["rate"] <= 0:
             raise SettingError("fx.usd_egp needs a positive rate")

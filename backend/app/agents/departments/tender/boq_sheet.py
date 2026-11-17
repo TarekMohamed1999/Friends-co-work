@@ -59,6 +59,8 @@ class BoqLine:
     qty_cell: str | None
     problems: list[str] = field(default_factory=list)
     page: int | None = None  # PDF: the page the line is on
+    quote: str | None = None  # a line a model read from a scan: the quantity as quoted from the page
+    needs_check: bool = False  # a model-read quantity the engineer must confirm (low confidence, or not found in its quote)
 
 
 @dataclass
@@ -299,15 +301,31 @@ def boq_sheet_names(path: Path, kind: str) -> list[str]:
     return [c[0] for c in find_boq_sheets(read_sheets(path, kind, max_rows=40))]
 
 
-def parse_boq_pdf(path: Path, max_pages: int = 200) -> BoqSheet:
-    """A PDF with a text layer, read by code: its pages become sheet rows (`pdf_tables`) and the same line rules apply. Scan pages are listed."""
-    from app.agents.departments.tender.pdf_tables import read_pdf_rows
-    pdf = read_pdf_rows(path, max_pages)
+def _from_rows(pdf, label: str) -> BoqSheet:
     boq = parse_boq_sheet(pdf.sheet, pdf.header_row, pdf.columns)
     for line in boq.lines:
         line.page = pdf.page_of_row.get(line.row)
-        line.sheet = "PDF"
+        line.sheet = label
         line.desc_cell = f"page {line.page}"
         line.qty_cell = f"page {line.page}" if line.qty is not None else None
+        meta = pdf.row_meta.get(line.row)
+        if meta:  # read by a model from a scan
+            line.quote = meta.get("quote")
+            if meta.get("flag") and line.qty is not None:
+                line.needs_check = True
+                line.problems.append(meta["flag"])
     boq.pages_not_read = pdf.scan_pages
     return boq
+
+
+def parse_boq_pdf(path: Path, max_pages: int = 200, scan_rows: dict[int, list[dict]] | None = None) -> BoqSheet:
+    """A PDF read by code from its text layer (`pdf_tables`: its pages become sheet rows and the same line rules apply). `scan_rows` are the
+    rows a model read from its scanned pages; pages with neither are listed in `pages_not_read`."""
+    from app.agents.departments.tender.pdf_tables import read_pdf_rows
+    return _from_rows(read_pdf_rows(path, max_pages, scan_rows), "PDF")
+
+
+def parse_boq_scans(scan_rows: dict[int, list[dict]], pages_not_read: list[int]) -> BoqSheet:
+    """Images only (photos, TIFF, scanned pages): the rows a model read, through the same line rules."""
+    from app.agents.departments.tender.pdf_tables import rows_from_scans
+    return _from_rows(rows_from_scans(scan_rows, pages_not_read), "scan")

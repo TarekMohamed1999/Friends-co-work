@@ -48,7 +48,7 @@ export function BoqResult({ output }: { output: BoqOutput }) {
             </TableHeader>
             <TableBody>
               {lines.map((l) => (
-                <TableRow key={l.boq_item_no} className={l.problems.length ? 'bg-gold-soft/40' : undefined}>
+                <TableRow key={l.boq_item_no} className={l.problems.length || l.needs_check ? 'bg-gold-soft/40' : undefined}>
                   <TableCell dir="ltr" className="text-start font-medium whitespace-nowrap">{l.boq_item_no}</TableCell>
                   <TableCell className="min-w-64 max-w-xl whitespace-normal">
                     {l.parent_text && <span dir="auto" className="mb-1 line-clamp-2 block text-xs text-muted-foreground" title={l.parent_text}>{l.parent_text}</span>}
@@ -56,7 +56,10 @@ export function BoqResult({ output }: { output: BoqOutput }) {
                     {l.problems.map((p, i) => <span key={i} className="mt-1 block text-xs text-gold-text">{p}</span>)}
                   </TableCell>
                   <TableCell dir="ltr" className="text-start whitespace-nowrap">{l.uom ?? l.unit_text ?? '—'}</TableCell>
-                  <TableCell dir="ltr" className="text-start whitespace-nowrap">{l.quantity ?? '—'}</TableCell>
+                  <TableCell dir="ltr" className="text-start whitespace-nowrap">
+                    {l.quantity ?? '—'}
+                    {l.needs_check && <span className="mt-1 block text-xs font-semibold text-gold-text">{t('boq.checkQty')}</span>}
+                  </TableCell>
                   <TableCell dir="ltr" className="text-start text-xs text-muted-foreground whitespace-nowrap" title={l.evidence.source}>{l.evidence.cell}</TableCell>
                 </TableRow>
               ))}

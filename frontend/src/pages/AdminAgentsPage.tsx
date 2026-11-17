@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api, V1 } from '@/api/client'
 import type { AdminAgentDetail } from '@/api/types'
 import { ErrorNote, PageHeader } from '@/components/states'
+import { ScanSettings } from '@/components/scan-settings'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -108,6 +109,7 @@ export default function AdminAgentsPage() {
           </TableBody>
         </Table>
       </div>
+      <ScanSettings />
       <EditDialog id={editing} onClose={() => setEditing(null)} />
     </div>
   )

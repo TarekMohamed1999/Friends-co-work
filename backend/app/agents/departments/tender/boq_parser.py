@@ -10,15 +10,17 @@ from pydantic import BaseModel
 
 from app.agents.base import AgentDefinition
 from app.agents.context import AgentContext
-from app.agents.departments.tender import uom
-from app.agents.departments.tender.boq_sheet import BoqLine, boq_sheet_names, parse_boq, parse_boq_pdf
+from app.agents.departments.tender import scan_reader, uom
+from app.agents.departments.tender.boq_sheet import BoqLine, BoqSheet, boq_sheet_names, parse_boq, parse_boq_pdf, parse_boq_scans
 from app.agents.departments.tender.erp_reads import V1, is_session_error, read_templates
+from app.agents.departments.tender.pdf_tables import find_scan_pages, render_pages
 from app.agents.departments.tender.text import normalise_text
 from app.agents.registry import register
 from app.core import db as cwdb
 from app.erp.errors import ErpError
+from app.services import intake
 from app.services import settings as settings_svc
-from app.services.intake import IntakeError
+from app.services.intake import IMAGE_KINDS, IntakeError
 
 SHEET_KINDS = ("xlsx", "xls", "ods", "csv")
 PDF_KINDS = ("pdf",)
@@ -68,7 +70,7 @@ class UnitOut(BaseModel):
 
 
 class WarningOut(BaseModel):
-    type: str  # price_columns | no_quantity | duplicate | units_unverified | sheet | pages_not_read
+    type: str  # price_columns | no_quantity | duplicate | units_unverified | sheet | pages_not_read | scan_read | scan_check
     message: str
 
 
@@ -103,8 +105,8 @@ def _line_out(line: BoqLine, uoms: dict[str, str | None]) -> LineOut:
         boq_item_no=line.boq_item_no, item_no=line.item_no, section=line.section, part=line.part, description=line.description,
         parent_text=line.parent_text, unit_text=line.unit_text, uom=mapped, quantity=line.qty,
         evidence=Evidence(source=(f"page {line.page}" if line.page else f"sheet {line.sheet} cell {line.desc_cell}"), cell=line.desc_cell,
-                          quote=line.description[:80]),
-        qty_cell=line.qty_cell, problems=problems, page=line.page)
+                          quote=(line.quote or line.description)[:80]),
+        qty_cell=line.qty_cell, problems=problems, page=line.page, needs_check=line.needs_check)
 
 
 @register
@@ -115,42 +117,79 @@ class BoqParser(AgentDefinition):
     names = {"en": "BOQ parser", "ar": "قارئ جدول الكميات"}
     descriptions = {"en": "Reads a client BOQ and lists every item with its section, unit and quantity, ready for template matching.",
                     "ar": "يقرأ جدول كميات العميل ويعرض كل بند مع قسمه ووحدته وكميته، تمهيدًا لمطابقة القوالب."}
-    required_capabilities: list[str] = []
-    prompt_version = "t1-2"
+    required_capabilities: list[str] = ["vision", "json_schema"]  # for scanned pages; spreadsheets and text PDFs never call the model
+    uses_model = True
+    prompt_version = "t1-3"
     input_fields = [
         {"key": "file", "type": "file", "required": True,
-         "label_en": "Client BOQ (Excel, ODS, CSV or PDF)", "label_ar": "جدول كميات العميل (Excel أو ODS أو CSV أو PDF)"},
+         "label_en": "Client BOQ (Excel, ODS, CSV, PDF or image)", "label_ar": "جدول كميات العميل (Excel أو ODS أو CSV أو PDF أو صورة)"},
         {"key": "tender", "type": "text", "required": False, "label_en": "Tender (optional)", "label_ar": "العطاء (اختياري)"},
         {"key": "note", "type": "text", "required": False, "label_en": "Note (optional)", "label_ar": "ملاحظة (اختياري)"},
     ]
     output_schema = BoqParseOutput
     erp_read_methods = {V1 + "list_work_item_templates"}
 
+    async def read_document(self, ctx: AgentContext, path, kind: str, warnings: list[WarningOut]) -> BoqSheet:
+        """A PDF or an image: text pages by code, scanned pages and images by the chosen scan reader (settings `scan.*`)."""
+        async with cwdb.session_maker()() as db:
+            cfg = {k: await settings_svc.get(db, k) for k in ("upload.max_pages", "scan.reader", "scan.ocr_url", "scan.ocr_model", "scan.min_confidence")}
+        max_pages = int(cfg["upload.max_pages"])
+        if kind in PDF_KINDS:
+            wanted = await asyncio.to_thread(find_scan_pages, path, max_pages)
+            images = await asyncio.to_thread(render_pages, path, wanted) if wanted else []
+        else:
+            images = (await asyncio.to_thread(intake.prepare, path, kind, max_pages)).images
+        scan_rows: dict[int, list[dict]] = {}
+        failed: list[int] = []
+        if images:
+            scan_rows, failed = await scan_reader.read_pages(ctx, images, cfg["scan.reader"], cfg["scan.ocr_url"], cfg["scan.ocr_model"],
+                                                             float(cfg["scan.min_confidence"]))
+            if scan_rows:
+                how = "an OCR model and the agent's model" if cfg["scan.reader"] == "ocr_service" else "the agent's vision model"
+                pages = ", ".join(str(n) for n in sorted(scan_rows))
+                note = f"Page(s) {pages} were read from the image by {how}. Quantities that need checking are flagged."
+                warnings.append(WarningOut(type="scan_read", message=note))
+        if kind in PDF_KINDS:
+            boq = await asyncio.to_thread(parse_boq_pdf, path, max_pages, scan_rows)
+        else:
+            if not scan_rows:
+                raise IntakeError("UnreadableFile", "No BOQ rows could be read from the image. Upload a clearer image or the Excel file.")
+            boq = parse_boq_scans(scan_rows, failed)
+        if boq.pages_not_read:
+            pages = ", ".join(str(n) for n in boq.pages_not_read)
+            note = f"Page(s) {pages} could not be read (no text, and the scan reader found no BOQ rows). Upload a clearer page or the Excel file."
+            warnings.append(WarningOut(type="pages_not_read", message=note))
+        flagged = [line.boq_item_no for line in boq.lines if line.needs_check]
+        if flagged:
+            more = "..." if len(flagged) > 10 else ""
+            note = f"{len(flagged)} quantity(ies) read from scans need checking: {', '.join(flagged[:10])}{more}."
+            warnings.append(WarningOut(type="scan_check", message=note))
+        return boq
+
+    def plan_steps(self, ctx) -> list[str]:
+        return localized(ctx, [("Open the file and find the BOQ rows", "فتح الملف وإيجاد صفوف جدول الكميات"), ("Match the units to ERP units", "مطابقة الوحدات مع وحدات النظام"),
+                               ("Check quantities, price columns and duplicates", "فحص الكميات وأعمدة الأسعار والتكرار"), ("Prepare the result", "تجهيز النتيجة")])
+
     async def run_code(self, ctx: AgentContext) -> dict:
         if not ctx.files:
             raise IntakeError("MissingFile", "Upload the client BOQ file")
         path, kind, _filename = ctx.files[0]
-        if kind not in SHEET_KINDS + PDF_KINDS:
-            raise IntakeError("UnsupportedFileType", "Reading scanned images is not available yet. Upload the Excel, ODS, CSV or PDF file")
+        if kind not in SHEET_KINDS + PDF_KINDS and kind not in IMAGE_KINDS:
+            raise IntakeError("UnsupportedFileType", "This file type is not supported. Use Excel, ODS, CSV, PDF or an image.")
         warnings: list[WarningOut] = []
 
-        names = [] if kind in PDF_KINDS else await asyncio.to_thread(boq_sheet_names, path, kind)
+        names = await asyncio.to_thread(boq_sheet_names, path, kind) if kind in SHEET_KINDS else []
         sheet = None
         if len(names) > 1:
             sheet = await ctx.ask_keyed("sheet", "This file has more than one sheet that looks like a BOQ. Which one should I read?",
                                         [{"label": n, "value": n} for n in names], allow_free_text=False)
             warnings.append(WarningOut(type="sheet", message=f"Read the sheet {sheet!r}; the file also has: {', '.join(n for n in names if n != sheet)}."))
-        if kind in PDF_KINDS:
-            async with cwdb.session_maker()() as db:
-                max_pages = int(await settings_svc.get(db, "upload.max_pages"))
-            boq = await asyncio.to_thread(parse_boq_pdf, path, max_pages)
-            if boq.pages_not_read:
-                pages = ", ".join(str(n) for n in boq.pages_not_read)
-                note = f"Page(s) {pages} have no text (scans) and were not read. Upload the Excel file or a text PDF for those pages."
-                warnings.append(WarningOut(type="pages_not_read", message=note))
-        else:
+        if kind in SHEET_KINDS:
             boq = await asyncio.to_thread(parse_boq, path, kind, sheet)
+        else:
+            boq = await self.read_document(ctx, path, kind, warnings)
 
+        await ctx.plan_to(1)
         known = await known_uoms(ctx.erp, warnings)
         counts: dict[str, int] = {}
         texts: dict[str, str] = {}
@@ -172,6 +211,7 @@ class BoqParser(AgentDefinition):
             resolved[key] = found
             units.append(UnitOut(text=text, uom=found, how=how if found else "none", lines=counts[key]))
 
+        await ctx.plan_to(2)
         lines = [_line_out(line, resolved) for line in boq.lines]
         if boq.price_columns:
             cols = "; ".join(f'column {p.column} "{p.header}" ({p.cells_with_values} cells)' for p in boq.price_columns)
@@ -182,6 +222,7 @@ class BoqParser(AgentDefinition):
             warnings.append(WarningOut(type="no_quantity", message=f"{len(missing)} line(s) have no quantity: {', '.join(missing[:10])}{more}."))
         warnings += [WarningOut(type="duplicate", message=c) for c in boq.checks]
 
+        await ctx.plan_to(3)
         order: dict[tuple[str, str], int] = {}
         for line in boq.lines:
             order[(line.part, line.section)] = order.get((line.part, line.section), 0) + 1

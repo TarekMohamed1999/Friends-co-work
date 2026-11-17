@@ -147,6 +147,9 @@ export interface BoqLine {
   evidence: { source: string; cell: string; quote: string }
   qty_cell: string | null
   problems: string[]
+  page?: number | null
+  /** A quantity a model read from a scan that the engineer must confirm. */
+  needs_check?: boolean
 }
 /** What the BOQ parser (T1) returns: lines read by code, with the cells they came from. */
 export interface BoqOutput {

@@ -219,6 +219,14 @@
     "runCap": "Cost cap per run ($)",
     "timeout": "Time limit per call (s)",
     "maxTurns": "Max steps",
+    "scanTitle": "Scan reading",
+    "scanHelp": "How the BOQ parser reads scanned pages and images. Text PDFs and spreadsheets are always read by code. The model used is the BOQ parser's own model (pick it in the table above).",
+    "scanReader": "Reader",
+    "scanReaderVision": "The agent's vision model reads the page",
+    "scanReaderOcr": "An OCR server reads the page, then the agent's model structures it",
+    "scanOcrUrl": "OCR server address",
+    "scanOcrModel": "OCR model name (optional)",
+    "scanMinConf": "Flag quantities below this confidence",
     "agentEnabled": "Agent is switched on",
     "on": "On",
     "off": "Off",
@@ -391,6 +399,7 @@
     }
   },
   "boq": {
+    "checkQty": "Check this quantity",
     "units": "Units",
     "noUnit": "no unit",
     "unitLines": "{{count}} lines",

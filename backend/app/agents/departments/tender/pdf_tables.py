@@ -50,8 +50,9 @@ class PdfRows:
     header_row: int
     columns: dict[str, int]
     page_of_row: dict[int, int]            # row number -> page (1-based), for evidence
-    scan_pages: list[int] = field(default_factory=list)  # pages with no usable text (1-based)
+    scan_pages: list[int] = field(default_factory=list)  # pages with no usable text that nothing read (1-based)
     text_pages: int = 0
+    row_meta: dict[int, dict] = field(default_factory=dict)  # row number -> {"quote", "flag"} for rows a model read from a scan
 
 
 def _page_cells(page) -> list[Cell]:
@@ -134,7 +135,68 @@ def _column_of(cell: Cell, centres: dict[str, float]) -> str:
     return min(centres, key=lambda role: abs(centres[role] - cell.xc))
 
 
-def read_pdf_rows(path: Path, max_pages: int = 200) -> PdfRows:
+def find_scan_pages(path: Path, max_pages: int = 200) -> list[int]:
+    """Pages (1-based) with almost no text: the scans a model must read."""
+    import pypdfium2 as pdfium
+    try:
+        pdf = pdfium.PdfDocument(str(path))
+    except Exception as e:  # noqa: BLE001
+        raise SheetError("The PDF could not be read.") from e
+    try:
+        return [i + 1 for i in range(min(len(pdf), max_pages)) if sum(len(c.text) for c in _page_cells(pdf[i])) < SCAN_CHARS]
+    finally:
+        pdf.close()
+
+
+def render_pages(path: Path, pages: list[int]) -> list[dict]:
+    """The given pages (1-based) as images for a model: {"page", "b64", "mime"} (same size rules as the intake of any other file)."""
+    import pypdfium2 as pdfium
+
+    from app.services.intake import SCAN_DPI, _jpeg_b64
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        return [{"page": n, "b64": _jpeg_b64(pdf[n - 1].render(scale=SCAN_DPI / 72).to_pil()), "mime": "image/jpeg"} for n in pages]
+    finally:
+        pdf.close()
+
+
+def _scan_values(row: dict) -> list:
+    """A row a model transcribed, as a sheet row: the quantity text is parsed later by the same code as a spreadsheet cell."""
+    values: list = [None] * len(ROLES)
+    values[ROLES.index("item_no")] = row.get("item_no") or None
+    values[ROLES.index("description")] = _clean_description(row.get("description") or "")
+    values[ROLES.index("unit")] = row.get("unit") or None
+    if row.get("kind", "line") == "line":
+        values[ROLES.index("qty")] = row.get("quantity_text") or None
+    return values
+
+
+def _add_scan_rows(rows: list, page_of_row: dict, row_meta: dict, number: int, page: int, scan_rows: list[dict]) -> int:
+    for r in scan_rows:
+        values = _scan_values(r)
+        if not any(v is not None for v in values):
+            continue
+        number += 1
+        rows.append((number, values))
+        page_of_row[number] = page
+        if r.get("kind", "line") == "line":
+            row_meta[number] = {"quote": r.get("quote"), "flag": r.get("flag")}
+    return number
+
+
+def rows_from_scans(scan_rows: dict[int, list[dict]], pages_not_read: list[int]) -> PdfRows:
+    """Rows from images only (a photo, a TIFF, or a PDF made only of scans): the same sheet shape, a synthetic header row first."""
+    rows: list[tuple[int, list]] = [(1, ["item", "description", "unit", "qty", None, None, None])]
+    page_of_row: dict[int, int] = {1: min(scan_rows, default=1)}
+    meta: dict[int, dict] = {}
+    number = 1
+    for page in sorted(scan_rows):
+        number = _add_scan_rows(rows, page_of_row, meta, number, page, scan_rows[page])
+    return PdfRows(Sheet("scan", rows), 1, {role: i for i, role in enumerate(ROLES)}, page_of_row, pages_not_read, 0, meta)
+
+
+def read_pdf_rows(path: Path, max_pages: int = 200, scan_rows: dict[int, list[dict]] | None = None) -> PdfRows:
+    """Rows of a PDF. `scan_rows` are rows a model read from the scanned pages (page -> rows); they take their place in page order."""
     import pypdfium2 as pdfium
     try:
         pdf = pdfium.PdfDocument(str(path))
@@ -149,12 +211,22 @@ def read_pdf_rows(path: Path, max_pages: int = 200) -> PdfRows:
     number = 0
     header_row = 0
     text_pages = 0
+    row_meta: dict[int, dict] = {}
+    scan_rows = scan_rows or {}
     try:
         for index in range(min(len(pdf), max_pages)):
             page = pdf[index]
             cells = _page_cells(page)
             if sum(len(c.text) for c in cells) < SCAN_CHARS:
-                scan_pages.append(index + 1)
+                if index + 1 in scan_rows:
+                    if not header_row:  # a scan before any text header: the model's rows carry their own meaning
+                        number += 1
+                        header_row = number
+                        rows.append((number, ["item", "description", "unit", "qty", None, None, None]))
+                        page_of_row[number] = index + 1
+                    number = _add_scan_rows(rows, page_of_row, row_meta, number, index + 1, scan_rows[index + 1])
+                else:
+                    scan_pages.append(index + 1)
                 continue
             text_pages += 1
             found = _find_header(cells)
@@ -176,11 +248,11 @@ def read_pdf_rows(path: Path, max_pages: int = 200) -> PdfRows:
                 page_of_row[number] = index + 1
     finally:
         pdf.close()
-    if not text_pages and scan_pages:
-        raise SheetError("This PDF has no text layer (it is a scan), and reading scans is not available yet. Upload the Excel file or a PDF with text.")
+    if not text_pages and scan_pages and not scan_rows:
+        raise SheetError("This PDF has no text layer (it is a scan) and no page of it could be read. Upload a clearer scan or the Excel file.")
     if not header_row:
         raise SheetError("No BOQ header (description, unit and quantity) was found in the PDF text.")
-    return PdfRows(Sheet("pdf", rows), header_row, columns, page_of_row, scan_pages, text_pages)
+    return PdfRows(Sheet("pdf", rows), header_row, columns, page_of_row, scan_pages, text_pages, row_meta)
 
 
 def _anchor_ys(side: list[Cell]) -> list[float]:
