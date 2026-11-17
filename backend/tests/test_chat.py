@@ -171,7 +171,7 @@ async def test_another_users_run_is_not_reported_and_a_conversation_is_private(c
 
 def test_the_chat_has_no_erp_methods_and_does_not_read_files_into_its_prompt():
     d = TenderChat()
-    assert not d.erp_read_methods and not d.erp_write_methods and not d.write_tools and d.reads_files is False
+    assert d.erp_read_methods == {"contracting.contracting.api.external.v1.list_tenders"} and not d.erp_write_methods and not d.write_tools and d.reads_files is False
     assert registry.get("tender.orchestrator").kind == "orchestrator"
 
 
@@ -183,4 +183,28 @@ async def test_the_model_gets_the_agents_and_recent_runs_in_the_message_so_it_ne
     await turn(client, chat, "what was my last run?")
     sent = json.dumps(json.loads(llm.calls[0].request.content), ensure_ascii=False)
     assert "What you can use now" in sent and "BOQ to Tender · 12 lines" in sent and "BOQ breakdown engineer" in sent
-    assert "Never answer" in sent and "cannot look anything up in the ERP" in sent
+    assert "Never answer" in sent and "find_tenders looks up Tenders" in sent
+
+
+TENDERS = "https://erp.test/api/method/contracting.contracting.api.external.v1.list_tenders"
+
+
+async def test_find_tenders_reads_as_the_user_and_returns_no_amounts(client, dbs, chat):
+    from tests.helpers import ERP
+    rows = [{"name": "TND-2026-00007", "project_name": "Tower", "project_tender": "PT-1", "status": "Submitted", "tender_version": 2, "modified": "2026-11-16 10:00:00",
+             "total_direct_cost": 9999111.0, "tender_final_cost": 8888222.0, "sell_amount": 7777333.0}]
+    route = respx.get(f"{ERP}/api/method/contracting.contracting.api.external.v1.list_tenders").mock(return_value=httpx.Response(200, json={"message": {"data": rows}}))
+    llm = respx.post(LLM).mock(side_effect=[tool_call("find_tenders", {"search": "", "limit": 3}, "c1"), completion({"content": json.dumps({"answer": "The latest is TND-2026-00007 (Tower), submitted."})})])
+    body, _ = await turn(client, chat, "what is the last tender?")
+    assert route.call_count == 1 and "sid=SID-worker@friends.test" in route.calls[0].request.headers["cookie"]  # the user's own ERP session
+    sent = json.dumps([json.loads(c.request.content) for c in llm.calls], ensure_ascii=False)
+    assert "TND-2026-00007" in sent and "9999111" not in sent and "8888222" not in sent and "7777333" not in sent  # the model never sees an amount
+    conv = (await client.get(f"/api/v1/conversations/{body['conversation_id']}")).json()
+    assert "TND-2026-00007" in conv["messages"][1]["content"]
+
+
+def test_an_empty_answer_is_not_a_valid_reply():
+    import pytest as _p
+    from app.agents.departments.tender.chat import ChatReply
+    with _p.raises(Exception):
+        ChatReply(answer="")

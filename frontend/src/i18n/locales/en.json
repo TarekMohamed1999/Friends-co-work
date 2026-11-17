@@ -588,6 +588,7 @@
     "message": "Your message",
     "attach": "Attach a file",
     "removeFile": "Remove the file",
-    "send": "Send"
+    "send": "Send",
+    "noAnswer": "No answer came back. Please ask again."
   }
 }

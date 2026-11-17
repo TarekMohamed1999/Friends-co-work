@@ -49,9 +49,9 @@ Take a BOQ file and a Tender and run T1 → T2/T3 → T5 in order, then present 
 | `run_template_pusher` | Child run that creates proposals | Platform | The package approval |
 | `ask_user`, `update_plan` | Read | Platform | The user's answer |
 
-No read or write tools of its own on the ERP.
+No write tools on the ERP; one read, the Tender list, with no amounts (M-65).
 
-> **Chat built (M-64, Nov 17):** the chat is a separate model-loop agent `tender.orchestrator` (`agents/departments/tender/chat.py`); the pipeline is `tender.boq_to_tender`. One message is one run (cap 0.05 USD, 6 turns). Tools: `list_agents`, `start_agent` (starts the user's own run right away, attached file copied), `recent_runs`, `run_report` (whitelisted: status, summary, answer line, pipeline counts; never prices or documents). API: `POST /departments/{slug}/chat`, `GET /conversations`, `GET /conversations/{id}`. 409 with no model call when nothing is runnable; the admin must switch the chat on with a model.
+> **Chat built (M-64, Nov 17):** the chat is a separate model-loop agent `tender.orchestrator` (`agents/departments/tender/chat.py`); the pipeline is `tender.boq_to_tender`. One message is one run (cap 0.05 USD, 6 turns). Tools: `find_tenders` (M-65: one ERP read, `list_tenders` as the user; name, project, status, version, last changed; never amounts), `list_agents`, `start_agent` (starts the user's own run right away, attached file copied), `recent_runs`, `run_report` (whitelisted: status, summary, answer line, pipeline counts; never prices or documents). API: `POST /departments/{slug}/chat`, `GET /conversations`, `GET /conversations/{id}`. 409 with no model call when nothing is runnable; the admin must switch the chat on with a model.
 
 > **Build order (M-53):** the "BOQ to Tender" card and the review screen come first; the department **chat is built last** and is the first thing dropped if time runs short. Corrections work without it (inline edits on the review screen and the agent page's correction chat, M-15).
 

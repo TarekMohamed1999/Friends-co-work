@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ChatPanel } from '@/components/chat-panel'
+import { Bubble, ChatPanel } from '@/components/chat-panel'
 import { renderWith } from './helpers'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -43,5 +43,12 @@ describe('ChatPanel', () => {
   it('renders in Arabic', () => {
     renderWith(<ChatPanel dept="tender" enabled ready />, { language: 'ar' })
     expect(screen.getByText('ابدأ محادثة')).toBeInTheDocument()
+  })
+})
+
+describe('Bubble', () => {
+  it('says so when the assistant finished with an empty reply, instead of showing nothing', () => {
+    renderWith(<ul><Bubble dept="tender" m={{ id: 'm1:reply', role: 'assistant', content: '', status: 'completed', runs: [] }} /></ul>)
+    expect(screen.getByText('No answer came back. Please ask again.')).toBeInTheDocument()
   })
 })

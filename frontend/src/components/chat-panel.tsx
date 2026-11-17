@@ -15,11 +15,11 @@ import { cn } from '@/lib/utils'
 
 const WORKING = ['queued', 'running']
 
-function Bubble({ m, dept }: { m: ChatMessage; dept: string }) {
+export function Bubble({ m, dept }: { m: ChatMessage; dept: string }) {
   const { t, i18n } = useTranslation()
   const mine = m.role === 'user'
   if (!mine && m.status && WORKING.includes(m.status)) return <p role="status" className="text-sm text-muted-foreground">{t('chat.working')}</p>
-  if (!mine && !m.content && !m.error && !(m.runs?.length)) return null
+  if (!mine && !m.content && !m.error && !(m.runs?.length)) return <li><p className="text-sm text-muted-foreground">{t('chat.noAnswer')}</p></li>
   return (
     <li className={cn('flex flex-col gap-2', mine ? 'items-end' : 'items-start')}>
       {(mine || m.content || m.error) && (
