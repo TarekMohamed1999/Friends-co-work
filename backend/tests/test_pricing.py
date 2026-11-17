@@ -146,3 +146,9 @@ async def test_unreadable_sources_are_a_warning_not_a_silent_no_history(client, 
     rid = await start(client, t5, ["X-1"])
     out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
     assert len(out["warnings"]) == 3 and "no history" in out["items"][0]["flags"] and out["items"][0]["rate"] is None
+
+
+def test_a_zero_rate_is_no_price():
+    docs = [{"doc": "A", "date": "2026-11-01", "rate_base": 0.0, "old": False}, {"doc": "B", "date": "2026-11-02", "rate_base": 10.0, "old": False}]
+    assert pr.pick_rate(docs, "average") == (10.0, ["B"])
+    assert pr.flags_for([docs[0]], None) == ["no recent price"]

@@ -39,7 +39,7 @@ def convert_unit(rate: float, from_uom: str | None, to_uom: str | None, stock_uo
 
 def pick_rate(docs: list[dict], basis: str) -> tuple[float | None, list[str]]:
     """The rate by basis among the usable documents (not old, convertible). Returns (rate, names of the documents it rests on)."""
-    usable = [d for d in docs if not d.get("old") and d.get("rate_base") is not None]
+    usable = [d for d in docs if not d.get("old") and d.get("rate_base")]  # a rate of 0 is no price (an unpriced order line)
     if not usable:
         return None, []
     if basis == "last":
@@ -53,7 +53,7 @@ def pick_rate(docs: list[dict], basis: str) -> tuple[float | None, list[str]]:
 
 def flags_for(docs: list[dict], rate: float | None) -> list[str]:
     out = []
-    usable = [d for d in docs if not d.get("old") and d.get("rate_base") is not None]
+    usable = [d for d in docs if not d.get("old") and d.get("rate_base")]
     if not docs:
         out.append("no history")
     elif not usable:

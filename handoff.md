@@ -20,7 +20,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 ## Next steps
 
 1. **Day 5 (plan first, M-11):** T6 pipeline over child runs (T1 → T2 → T5), the "BOQ to Tender" card, then the Tender chat last (M-53); golden-set run and report (needs Tarek's BOQs); Arabic and phone smoke; user guide; merge the other session's T1 PDF/scan work and re-run all tests.
-2. **ERP team (blocking T5 in real use):** give the Tender roles read access to Purchase Invoice, Purchase Order, Supplier Quotation and Currency Exchange (for example the Purchase User role); the test user currently gets 403 on all four, so **S18's read path is only tested against mocks**. Also: read access to UOM, a read method for contract rates per Item, and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)).
+2. **ERP team:** the test user now has Purchase User and **S18 passed live** (real engineers who use T5 need the same read access); still open: read access to UOM, a read method for contract rates per Item, and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)).
 3. **Tarek:** send golden-set BOQs with the engineer-approved result; try the review screen, breakdown editor, Push and Add all in a browser; tell Claude if close item names should ever be taken automatically (today: never).
 4. **Still open from Sprint 1:** Tarek's click-through and a Docker machine (Q1).
 
@@ -30,7 +30,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 | --- | --- | --- | --- |
 | 02 | Q25 | Acceptable cost per BOQ line and per BOQ | After the first full run |
 | 02 | Q20 | More golden-set BOQs (incl. PDF and scans) | Needed by day 5 |
-| — | — | ERP read access for T5 (purchasing documents, exchange rates) and UOM | Before T5 is used for real |
+| — | — | ERP read access for real Tender engineers to purchasing documents and exchange rates; UOM | Before T5 is used for real |
 | — | — | ERP: contract rates per Item for the T5 subcontract reference | Optional |
 | 01 | Q1 | Docker test machine | Before go-live |
 | 01 | Q5 | Start date and working days | Confirm |
@@ -39,7 +39,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 ## Risks to watch now
 
 - **Sprint 2 is too big for one week.** Cut line (doc 05 §14): Tender chat, phone polish, internet search and price lists. Not dropped: T6 pipeline, golden-set report.
-- **T5 cannot write prices until the new ERP method exists**, and cannot read prices for a user without purchasing read access.
+- **T5 cannot write prices until the new ERP method exists**, and needs purchasing read access for each user. The dev ERP's purchase history is all from 2024, so every price shows as "old" (no recent price) until newer documents exist.
 - **Most breakdown items will need an item code:** in a live run almost none of the model's item names matched an ERP Item exactly (names are bilingual, the library is large), so the engineer picks from the nearest items. The ask-for-code flow is therefore the main work on the review screen; consider an item-synonym list after the golden set.
 - **Golden set is thin:** one sample BOQ with no engineer-approved result; T2/T3/T5 have only hard checks and mocks as tests.
 - **T2's ask-when-two-fit rule** (within 0.15 of the best score) is untuned; capped at 10 questions per run.

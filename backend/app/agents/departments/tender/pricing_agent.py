@@ -215,7 +215,10 @@ class Pricing(AgentDefinition):
                     raw[code] = await self._history(ctx, code, max_age, today)
             ctx.remember("raw", raw)
         fx: dict[str, float] = {base: 1.0}
-        for cur in sorted({d["currency"] for docs in raw.values() for d in docs if d["currency"] and d["currency"] != base}):
+        today_d = today
+        fresh = lambda d: (lambda a: a is not None and a <= max_age)(pr.age_days(pr.parse_date(d["date"]), today_d))  # noqa: E731
+        # only a currency a usable (recent) price needs is worth a question; old prices are references and stay unconverted
+        for cur in sorted({d["currency"] for docs in raw.values() for d in docs if d["currency"] and d["currency"] != base and fresh(d) and d["rate"] > 0}):
             try:
                 today_rate = float(await ctx.erp.read_method(FX_METHOD, from_currency=cur, to_currency=base) or 0)
             except ErpError as e:
