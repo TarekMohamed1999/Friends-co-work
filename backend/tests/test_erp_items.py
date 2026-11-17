@@ -26,3 +26,14 @@ async def test_an_exact_code_exists_or_is_404(client, setup):
 
 async def test_it_needs_a_session(client):
     assert (await client.get("/api/v1/erp/items", params={"search": "x"})).status_code == 401
+
+
+def test_the_erp_rule_for_each_part_of_a_breakdown():
+    """From Work Item Template V2: materials are stock items; labour, subcontract and equipment take one Item Group each."""
+    from app.agents.departments.tender.erp_reads import fits_part, part_problem
+    dig = {"name": "DIG-1", "item_name": "اعمال حفر", "item_group": "ردم واحلال", "is_stock_item": 0}
+    assert not fits_part(dig, "labor_items") and "'Labor' Item Group" in part_problem(dig, "labor_items")
+    assert fits_part({"item_group": "Labor"}, "labor_items") and fits_part({"item_group": "Subcontractors Items"}, "subcontract_items")
+    assert fits_part({"item_group": "Equipment"}, "equipment_items") and not fits_part({"item_group": "Labor"}, "equipment_items")
+    assert fits_part({"item_group": "Raw Material", "is_stock_item": 1}, "material_items") and not fits_part(dig, "material_items")
+    assert part_problem({"item_group": "Labor"}, "labor_items") is None

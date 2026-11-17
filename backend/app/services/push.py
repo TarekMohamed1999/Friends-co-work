@@ -70,6 +70,37 @@ async def plan(db: AsyncSession, user: User, run_id, numbers: list[str] | None, 
     return out
 
 
+async def check_groups(planned: dict, erp) -> dict:
+    """The ERP refuses a breakdown line whose Item does not fit its part (Labor lines need the 'Labor' group, and so on), so a push is checked first:
+    a template with such a line is blocked, with the reason, and nothing is written. If the ERP cannot be read the check is skipped; the ERP
+    still decides on save and its reason is shown on the template."""
+    from app.agents.departments.tender.erp_reads import part_problem
+    from app.erp.errors import ErpError
+    codes = sorted({(b.get("item") or "").strip() for i in planned["create"] for b in i["_line"].get("breakdown") or [] if (b.get("item") or "").strip()})
+    rows: dict[str, dict] = {}
+    try:
+        for k in range(0, len(codes), 50):
+            for r in await erp.get_list("Item", fields=["name", "item_name", "item_group", "is_stock_item"], filters=[["name", "in", codes[k:k + 50]]], limit=50):
+                rows[r["name"]] = r
+    except ErpError:
+        return planned
+    ready = []
+    for i in planned["create"]:
+        reasons = []
+        for n, b in enumerate(i["_line"].get("breakdown") or [], start=1):
+            row = rows.get((b.get("item") or "").strip())
+            if row is None:
+                reasons.append(f"breakdown line {n}: no ERP item has the code {b.get('item')!r}")
+            elif why := part_problem(row, b.get("table")):
+                reasons.append(f"breakdown line {n}: {why}")
+        if reasons:
+            planned["blocked"].append({k: v for k, v in i.items() if k != "_line"} | {"reasons": reasons})
+        else:
+            ready.append(i)
+    planned["create"] = ready
+    return planned
+
+
 def public(p: dict) -> dict:
     return {k: [{x: y for x, y in i.items() if x != "_line"} for i in v] for k, v in p.items()}
 

@@ -332,12 +332,22 @@ class PushBody(BaseModel):
     confirmed: bool = False
 
 
+async def _item_gateway(db: AsyncSession, s, run_id: str):
+    """The user's own ERP gateway with the run's agent read methods, to check the Items of a push before anything is written."""
+    from app.erp import gateway as erp_gw
+    from app.erp.policy import Caller
+    run = await db.get(Run, uuid.UUID(run_id))
+    defn = registry.get((await db.get(Agent, run.agent_id)).slug) if run else None
+    return erp_gw.ErpGateway(s.sid, Caller.AGENT_TOOL, await erp_gw.current_target(db), read_methods=defn.erp_read_methods if defn else frozenset())
+
+
 @router.post("/runs/{run_id}/push/preview")
-async def push_preview(run_id: str, body: PushBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def push_preview(run_id: str, body: PushBody, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
     """The exact list a push would create, for the confirmation dialog (M-36). Writes nothing."""
     from app.services import proposals, push
     try:
-        return push.public(await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved))
+        planned = await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved)
+        return push.public(await push.check_groups(planned, await _item_gateway(db, s, run_id)))
     except ValueError:
         raise err(404, "NotFound", "Run not found") from None
     except proposals.ProposalError as e:
@@ -351,7 +361,7 @@ async def push_templates(run_id: str, body: PushBody, user: User = Depends(curre
     if not body.confirmed:
         raise err(422, "ConfirmationRequired", "Confirm the list before anything is created")
     try:
-        planned = await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved)
+        planned = await push.check_groups(await push.plan(db, user, uuid.UUID(run_id), body.numbers, body.approved), await _item_gateway(db, s, run_id))
         if planned["blocked"]:
             raise err(422, "Blocked", "Fix the flagged templates first: " + "; ".join(f'{b["key"]}: {b["reasons"][0]}' for b in planned["blocked"][:5]))
         await push.create_proposals(db, user, uuid.UUID(run_id), planned)

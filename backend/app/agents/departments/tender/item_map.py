@@ -49,17 +49,17 @@ def pick(wanted: str, rows: list[dict]) -> ItemMatch:
     return ItemMatch(None, None, "none", score, [{"item": r["name"], "item_label": r.get("item_name") or r["name"]} for r in ranked[:3]])
 
 
-async def map_item(erp, wanted: str, cache: dict) -> ItemMatch:
-    """Look the name up in the ERP (one search per distinct name, cached for the run)."""
-    key = normalise_text(wanted)
+async def map_item(erp, wanted: str, cache: dict, table: str | None = None) -> ItemMatch:
+    """Look the name up in the ERP (one search per distinct name and part, cached for the run). With `table` only Items the ERP allows in that part count."""
+    key = f"{table or ''}|{normalise_text(wanted)}"
     if key not in cache:
-        rows = await search_items(erp, wanted.strip()[:60])
+        rows = await search_items(erp, wanted.strip()[:60], table=table)
         if not rows:  # "Cement - أسمنت": the ERP searches the text as one piece, so try its parts, then its longest words
             parts = [p.strip() for p in re.split(r"\s[-/–]\s|/|،|,|\(|\)", wanted) if len(p.strip()) >= 3]
             words = sorted({w for p in parts for w in p.split() if len(w) >= 3}, key=len, reverse=True)
             seen: dict[str, dict] = {}
             for q in (parts + words)[:4]:
-                for r in await search_items(erp, q[:60], limit=8):
+                for r in await search_items(erp, q[:60], limit=8, table=table):
                     seen.setdefault(r["name"], r)
             rows = list(seen.values())
         m = pick(wanted, rows)

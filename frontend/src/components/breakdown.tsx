@@ -11,11 +11,11 @@ import { Input } from '@/components/ui/input'
 export const PARTS: BreakdownLine['table'][] = ['material_items', 'labor_items', 'subcontract_items', 'equipment_items']
 
 /** Search existing ERP Items by code or name; the engineer picks one (M-35). Nothing is created. */
-export function ItemPicker({ onPick, label }: { onPick: (item: ErpItem) => void; label: string }) {
+export function ItemPicker({ onPick, label, table }: { onPick: (item: ErpItem) => void; label: string; table?: BreakdownLine['table'] }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const q = text.trim()
-  const found = useQuery({ queryKey: ['erp-items', q], queryFn: () => api.get<ErpItem[]>(`${V1}/erp/items?search=${encodeURIComponent(q)}`), enabled: q.length >= 2, retry: false })
+  const found = useQuery({ queryKey: ['erp-items', q, table], queryFn: () => api.get<ErpItem[]>(`${V1}/erp/items?search=${encodeURIComponent(q)}${table ? `&table=${table}` : ''}`), enabled: q.length >= 2, retry: false })
   return (
     <div className="flex flex-col gap-1">
       <Input aria-label={label} dir="auto" value={text} placeholder={t('breakdown.searchItem')} onChange={(e) => setText(e.target.value)} />
@@ -37,7 +37,7 @@ export function ItemPicker({ onPick, label }: { onPick: (item: ErpItem) => void;
 }
 
 /** The field for a flagged line: it accepts only the code of an item that exists in the ERP (M-39). */
-function ItemCodeField({ onFound }: { onFound: (item: ErpItem) => void }) {
+function ItemCodeField({ onFound, table }: { onFound: (item: ErpItem) => void; table: BreakdownLine['table'] }) {
   const { t } = useTranslation()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
@@ -46,10 +46,10 @@ function ItemCodeField({ onFound }: { onFound: (item: ErpItem) => void }) {
     if (!code.trim()) return
     setBusy(true)
     try {
-      onFound(await api.get<ErpItem>(`${V1}/erp/items/${encodeURIComponent(code.trim())}`))
+      onFound(await api.get<ErpItem>(`${V1}/erp/items/${encodeURIComponent(code.trim())}?table=${table}`))
       setError('')
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 404 ? t('breakdown.noSuchItem') : t('common.loadError'))
+      setError(e instanceof ApiError && e.status === 404 ? t('breakdown.noSuchItem') : e instanceof ApiError && e.status === 422 ? e.message : t('common.loadError'))
     } finally {
       setBusy(false)
     }
@@ -95,7 +95,7 @@ export function BreakdownEditor({ lines, readOnly, onChange }: { lines: Breakdow
                             {t('breakdown.useItem', { name: o.item_label, code: o.item })}
                           </button>
                         ))}
-                        {!readOnly && <ItemCodeField onFound={(it) => set(i, { item: it.name, item_label: it.item_name ?? it.name })} />}
+                        {!readOnly && <ItemCodeField table={p} onFound={(it) => set(i, { item: it.name, item_label: it.item_name ?? it.name })} />}
                       </div>
                     )}
                     <p className="text-xs text-muted-foreground">{l.source === 'added' ? t('breakdown.addedByYou') : l.source}{l.match === 'close' ? ` · ${t('breakdown.closeMatch')}` : ''}</p>
@@ -110,7 +110,7 @@ export function BreakdownEditor({ lines, readOnly, onChange }: { lines: Breakdow
               ))}
             </ul>
             {!readOnly && (adding === p ? (
-              <ItemPicker label={t('breakdown.pickItemIn', { part: t(`breakdown.part.${p}`) })}
+              <ItemPicker table={p} label={t('breakdown.pickItemIn', { part: t(`breakdown.part.${p}`) })}
                 onPick={(it) => { onChange([...lines, { table: p, item: it.name, item_label: it.item_name ?? it.name, qty_per_unit: 1, source: 'added' }]); setAdding(null) }} />
             ) : (
               <Button type="button" variant="ghost" className="h-9 w-fit gap-1.5 px-2 text-xs" onClick={() => setAdding(p)}><Plus className="size-3.5" aria-hidden />{t('breakdown.addTo', { part: t(`breakdown.part.${p}`) })}</Button>

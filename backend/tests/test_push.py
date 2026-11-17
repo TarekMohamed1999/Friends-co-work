@@ -38,10 +38,14 @@ async def pushrun(client, dbs, monkeypatch):
                       line("4", "طوب", approved=False),
                       line("5", "باب", decision="reuse"),
                       line("6", "دهان", breakdown=[{"table": "labor_items", "item": None, "item_label": "Painter", "qty_per_unit": 1, "source": "model"}]),
+                      line("7", "حفر عمالة", approved=False, breakdown=[{"table": "labor_items", "item": "DIG-1", "item_label": "اعمال حفر", "qty_per_unit": 1, "source": "model"}]),
                   ]})
         dbs.add(run)
         await dbs.commit()
         s["run"] = run.id
+        respx.get(f"{ERP}/api/resource/Item").mock(return_value=httpx.Response(200, json={"data": [
+            {"name": "ITEM-1", "item_name": "Sand", "item_group": "Raw Material", "is_stock_item": 1},
+            {"name": "DIG-1", "item_name": "اعمال حفر", "item_group": "ردم واحلال", "is_stock_item": 0}]}))
         yield s
 
 
@@ -96,3 +100,15 @@ async def test_a_failing_template_stops_the_rest_and_can_be_retried(client, dbs,
     respx.post(CREATE).mock(return_value=httpx.Response(200, json={"message": {"name": "حفر للاساسات"}}))
     r = await client.post(url, headers=pushrun["csrf"], json={"numbers": ["1", "2"], "confirmed": True})
     assert [e["result_name"] for e in r.json()["executed"]] == ["حفر للاساسات", "ردم بالرمال"] and r.json()["remaining"] == 0
+
+
+async def test_an_item_that_does_not_fit_its_part_blocks_the_push_before_the_erp_is_called(client, pushrun):
+    """Real case (run 01a1ea98, item 3.2): an excavation Item in the labour part. The ERP refuses it on save, so the push says so first."""
+    create = respx.post(CREATE).mock(return_value=httpx.Response(200, json={"message": {"name": "X"}}))
+    r = await client.post(f"/api/v1/runs/{pushrun['run']}/push/preview", headers=pushrun["csrf"], json={"approved": False, "numbers": ["7"]})
+    assert r.status_code == 200, r.text
+    blocked, = r.json()["blocked"]
+    assert blocked["key"] == "7" and "ردم واحلال" in blocked["reasons"][0] and "'Labor' Item Group" in blocked["reasons"][0]
+    assert r.json()["create"] == [] and create.call_count == 0
+    r = await client.post(f"/api/v1/runs/{pushrun['run']}/push", headers=pushrun["csrf"], json={"approved": False, "numbers": ["7"], "confirmed": True})
+    assert r.status_code == 422 and create.call_count == 0

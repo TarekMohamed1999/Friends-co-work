@@ -211,7 +211,7 @@ class BreakdownEngineer(AgentDefinition):
             for ln in none_lines:
                 b = list(copied.get(ln.no, []))
                 for s in suggestions.get(ln.no, []):
-                    mi = await map_item(ctx.erp, s["item_name"], item_cache)
+                    mi = await map_item(ctx.erp, s["item_name"], item_cache, s["table"])
                     b.append({"table": s["table"], "item": mi.code, "item_label": mi.name or s["item_name"], "qty_per_unit": s["qty"], "source": "model knowledge – check",
                               "match": mi.how if mi.code else "", "options": mi.options})
                     if mi.code is None and s["table"] == "material_items":

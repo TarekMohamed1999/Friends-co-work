@@ -58,7 +58,10 @@ async def t2(client, dbs, monkeypatch):
 
         def items(request):
             q = request.url.params.get("search", "")
-            rows = {"Painter": [{"name": "LAB-1", "item_name": "Painter"}], "Scaffolding": [{"name": "EQ-9", "item_name": "Scaffolding"}]}.get(q, [])
+            rows = {"Painter": [{"name": "LAB-1", "item_name": "Painter", "item_group": "Labor"}],
+                    "Scaffolding": [{"name": "EQ-9", "item_name": "Scaffolding", "item_group": "Equipment"}]}.get(q, [])
+            if request.url.params.get("item_groups") and "Painter" == q:  # the ERP filters by group when asked
+                rows = [r for r in rows if r["item_group"] in request.url.params["item_groups"]]
             return httpx.Response(200, json={"message": {"data": rows}})
         s["item_search"] = respx.get(V1 + "list_item_options").mock(side_effect=items)
         respx.get(url__regex=r".*/api/resource/Work%20Item%20Template%20V2/.*").mock(return_value=httpx.Response(200, json={"data": {

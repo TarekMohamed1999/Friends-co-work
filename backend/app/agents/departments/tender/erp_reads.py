@@ -42,7 +42,34 @@ async def item_names(erp, codes: list[str]) -> dict[str, str]:
     return out
 
 
-async def search_items(erp, text: str, limit: int = 10) -> list[dict]:
-    """Candidate ERP Items for a name: code, item_name, item_group, stock_uom."""
-    res = await erp.read_method(V1 + "list_item_options", search=text, limit=limit)
-    return (res or {}).get("data") or []
+# The ERP's own rule for a Work Item Template's breakdown lines (Work Item Template V2: the item queries in its form and the check on save):
+# materials are stock items; the other three parts take only Items of one Item Group.
+PART_GROUPS = {"labor_items": "Labor", "subcontract_items": "Subcontractors Items", "equipment_items": "Equipment"}
+PART_RULE = {"material_items": "a stock item (a material)", "labor_items": "an Item in the 'Labor' Item Group",
+             "subcontract_items": "an Item in the 'Subcontractors Items' Item Group", "equipment_items": "an Item in the 'Equipment' Item Group"}
+
+
+def fits_part(row: dict, table: str | None) -> bool:
+    """Whether an Item row from the ERP may be used in this part of a breakdown. An unknown part, or a row with no group or stock flag, is not judged here."""
+    if table == "material_items":
+        return bool(row.get("is_stock_item", True))
+    if table in PART_GROUPS:
+        return row.get("item_group") == PART_GROUPS[table]
+    return True
+
+
+def part_problem(row: dict, table: str) -> str | None:
+    """Why this Item cannot be used in this part, in words for the engineer; None when it can."""
+    if fits_part(row, table):
+        return None
+    name = row.get("item_name") or row.get("name")
+    return f"{name} is in Item Group '{row.get('item_group')}'; this part needs {PART_RULE[table]}" if table in PART_GROUPS else f"{name} is not a stock item; materials must be stock items"
+
+
+async def search_items(erp, text: str, limit: int = 10, table: str | None = None) -> list[dict]:
+    """Candidate ERP Items for a name: code, item_name, item_group, stock_uom, is_stock_item. With `table` only Items the ERP allows in that part."""
+    args = {"search": text, "limit": limit}
+    if table in PART_GROUPS:
+        args["item_groups"] = [PART_GROUPS[table]]
+    res = await erp.read_method(V1 + "list_item_options", **args)
+    return [r for r in (res or {}).get("data") or [] if fits_part(r, table)]

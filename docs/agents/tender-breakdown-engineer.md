@@ -114,3 +114,7 @@ Quality tab: edit rate per agent; a spike in "none" or in edited matches after a
 ## 15. Open questions
 
 Q21 model; Q24 reuse of the hub's matcher; whether a vote of several readings is worth its cost (decide from the golden set).
+
+### Items per part (M-61)
+
+The ERP accepts, per part of a breakdown: materials = stock items; labour = Item Group `Labor`; subcontract = `Subcontractors Items`; equipment = `Equipment`. The agent maps each item name only among Items that fit its part (no fitting match means flagged, M-38), the engineer's picker offers only those, and Push checks them before the ERP is called.
