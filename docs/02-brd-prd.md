@@ -530,7 +530,7 @@ flowchart LR
 
 Notes:
 - **One review, many proposals.** The engineer approves the package once (FR-APR-06). Each ERP write is still its own proposal, executed only after that approval.
-- **Templates are live master data.** Work Item Template V2 has no draft or submit state, so a template created by T4 can be used straight away by anyone. Q17 asks how to mark AI-created templates until an engineer has verified them.
+- **Templates are live master data.** Work Item Template V2 has no draft or submit state, so a template created by T4 can be used straight away by anyone. Q17 was answered with no marking (M-32): the review before approval is the control.
 - **Learning.** Engineers' corrections to matches, breakdowns and prices become lessons (§8.15) after admin approval, for example "for client X, plaster includes the mesh".
 
 **Other candidates to consider** (suggestions, to confirm with the Tender team):
@@ -616,7 +616,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Q14 | Is the structured layout (app components) enough for management's screens, or do some need fully custom pages? Custom pages would run in an isolated frame and need more safety work. | Tarek with management | Before the builder sprint |
 | Q15 | Which data libraries may scripts use (e.g. pandas)? Each adds memory use and review effort. | Tarek | Builder technical design |
 | Q16 | Six Tender agents plus memory will not fit in one week. Split Tender over two sprints (T1, T3, T4 first; then T2, T5, T6)? **Answered (M-19): no, all six stay in Sprint 2; the risk is recorded in doc 04 and doc 05 has a cut line.** | Tarek | Answered |
-| Q17 | Work Item Templates are live as soon as they are created. How do we mark AI-created ones until an engineer verifies them (a "verified" check or status on the template, which is an ERP change)? | Tarek | Before T4 |
+| Q17 | Work Item Templates are live as soon as they are created. **Answered (M-32): no marking.** How do we mark AI-created ones until an engineer verifies them (a "verified" check or status on the template, which is an ERP change)? | Tarek | Before T4 |
 | Q18 | Where should prices land: rates on template lines, rates on the Tender's resource lines, or both? **Answered (M-29): on the Tender's own resource rows; templates stay at rate 0.** The contracting API has no method to set them yet, so a new method is needed (ERP change). | Tarek | Method: before T5 writes |
 | Q19 | Pricing rules: which documents count (Purchase Invoices only, or Purchase Orders and Supplier Quotations too), how old a price may be, which one to pick (last, lowest, average), and per project or company-wide? | Tarek with the Tender team | Before T5 |
 | Q20 | Golden set: 3–5 real client BOQs (Excel, ODS, PDF) with the engineer-approved mapping, breakdown and prices. **Answered (M-21): Tarek supplies them during Sprint 2; development starts on the contracting-hub sample.** | Tarek with the Tender team | Ongoing, first extra by Sprint 2 day 3 |

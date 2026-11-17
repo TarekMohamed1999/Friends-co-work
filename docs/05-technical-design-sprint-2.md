@@ -278,7 +278,7 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 | --- | --- | --- |
 | 1 (today) | Documents 04, 05, agent specs; decisions M-19..M-21 | — |
 | 2 | S11, S12, S15; C21 migration; C22 engine split, pause and resume; C23 answer API; question card in the UI; C26 parser port; C27 T1 and the golden-set runner; model choice for T1 (Q21, Q24) | Approval of the docs; Q21, Q24 |
-| 3 | Versions and chat (C22, C23, UI chat); C24 package proposals; T3; T4; start T2 | Q17 for T4's marking |
+| 3 | Versions and chat (C22, C23, UI chat); C24 package proposals; T3; T4; start T2 | none open for T4 (Q17: no marking, M-32) |
 | 4 | T2; T5 read-and-show; child runs (C25); BOQ review screen and package edit (C31) | Q18, Q19 for T5 rules |
 | 5 | T6 pipeline and chat (C30); golden-set run and report; hardening; Arabic and phone smoke; user guide; handoff | Golden BOQs from Tarek |
 
@@ -287,6 +287,6 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 ## 15. Next actions
 
 - [ ] Tarek: approve docs 04, 05 and the specs, or comment.
-- [ ] Tarek: answer Q24 (reuse the hub's code) and Q21 (model choice) before day 2; Q17, Q18, Q19 before day 3.
+- [ ] Tarek: answer Q24 (reuse the hub's code) and Q21 (model choice) before day 2; Q19 and the ERP method for Tender rates (Q18) before day 3.
 - [ ] Tarek: send golden-set BOQs with the engineer-approved result as they are ready.
 - [ ] Claude, day 2 first hour: S11, S12, S15, report before building on them.

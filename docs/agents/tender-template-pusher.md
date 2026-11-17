@@ -91,4 +91,4 @@ Audit events per proposal; the Quality tab's rejected and failed counts.
 
 ## 15. Open questions
 
-Q17: how to mark AI-created templates (needs an ERP change). Prices are not a T4 concern: templates stay at rate 0 and T5 prices the Tender's own rows (M-29).
+Q17 answered (M-32): AI-created templates are not marked in the ERP; the engineer's review before approval is the only check. Prices are not a T4 concern: templates stay at rate 0 and T5 prices the Tender's own rows (M-29).
