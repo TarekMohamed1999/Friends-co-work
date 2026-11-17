@@ -150,6 +150,7 @@ sequenceDiagram
 | `proposed_actions.depends_on` | New nullable fk | A `$ref` target; the executor refuses a proposal whose dependency did not execute |
 | `settings` | Keys `question.expiry_hours` (24), `pricing.sources`, `pricing.max_age_days`, `pricing.pick`, `pricing.scope` | Defaults (M-41): `pricing.sources` = invoices, orders, quotations, plus subcontractor contracts as a reference; `pricing.max_age_days` = 60; `pick` and `scope` set after Q19 |
 | `runs` | No change (`parent_run_id`, `state` exist) | `state` is confidential and purged with payloads |
+| `price_lists`, `price_list_items` (new, Could, M-42) | `price_lists`: `owner_user_id`, `supplier` (text), `list_date`, `currency`, `source_filename`, `visibility`; `price_list_items`: `list_id`, `description` (P-free business data), `unit`, `rate`, `erp_item` (null until matched) | Business data kept until deleted; not touched by the payload purge; audit events for upload, view, delete |
 | `run_files` | No schema change | A child gets its own rows with the parent's `storage_path`; purge deletes by run folder, so the parent's purge removes the file |
 
 (P) = payload: purged after `retention.payload_days`. Indexes: `run_questions (run_id, status)`, `run_outputs (run_id, version)`, `proposed_actions (package_run_id, position)`.
@@ -282,7 +283,7 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 | 4 | T2; T5 read-and-show; child runs (C25); BOQ review screen and package edit (C31) | Q18, Q19 for T5 rules |
 | 5 | T6 pipeline and chat (C30); golden-set run and report; hardening; Arabic and phone smoke; user guide; handoff | Golden BOQs from Tarek |
 
-**Cut line, in the order things are dropped if time runs short:** single-proposal edit (D23) → T6 free chat (pipeline stays) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
+**Cut line, in the order things are dropped if time runs short:** single-proposal edit (D23) → T6 free chat (pipeline stays) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones → **internet price search (FR-PRC-02) → price list upload (FR-PRC-03..05)**. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
 
 ## 15. Next actions
 

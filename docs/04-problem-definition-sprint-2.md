@@ -70,6 +70,7 @@ flowchart LR
 
 - Six Tender agents, T1 BOQ parser, T2 breakdown engineer, T3 item summariser, T4 template pusher, T5 pricing agent, T6 Tender orchestrator, each as its own agent that also runs alone, specified in [agents/](agents/).
 - Platform additions the agents need: questions with options (FR-AGT-11), chat with new versions (FR-AGT-12, 13), edit before approve (FR-AGT-08), package approval (FR-APR-06), department orchestrator chat and child runs (FR-ORC-01), the BOQ review screen.
+- Optional price sources when T5 finds no recent price: an engineer-triggered internet search and uploaded price lists kept on the platform (FR-PRC-02..05, M-42); both on the cut line.
 - A golden-set evaluation for T1, T2 and T5, run from the command line and stored with each model and prompt version.
 - Model selection per agent under the zero-retention rule (Q21), measured on the golden set.
 

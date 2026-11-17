@@ -44,6 +44,8 @@ Price each breakdown line from the company's own purchase history and show the s
 | Tool | Kind | System + endpoint | Approval |
 | --- | --- | --- | --- |
 | `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, Supplier Quotation Item, by item, with supplier and date | None |
+| `search_web_prices` | Read, **optional, engineer-triggered** (FR-PRC-02) | A web search provider, by generic item name and unit only; results shown as "web price – check" with address, date and quote; never chosen automatically | None |
+| `get_price_list_rates` | Read | Price lists uploaded to the platform (FR-PRC-03..05) | None |
 | `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1), shown as a reference | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
@@ -61,7 +63,7 @@ A table of breakdown lines with rate, supplier, date, document link, alternative
 
 ## 9. Data sensitivity
 
-Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4.
+Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4. **The internet search (M-42) sends outside the platform only the generic item name and unit**, never the project, supplier, quantity or company data, and only when the engineer asks. Uploaded price lists contain supplier prices and are kept on the platform (not purged with run payloads) until deleted; their visibility is a setting to confirm.
 
 ## 10. Prompts
 
@@ -72,7 +74,9 @@ Preamble plus: choose only from the shortlist; do not output a number as a price
 | Failure | Detection | Behaviour |
 | --- | --- | --- |
 | No price history | Empty result | Flag "no history"; no rate invented |
-| Price older than 2 months | Age check | Not used as the price (M-41); the line is flagged "no recent price" |
+| Price older than 2 months | Age check | Not used as the price (M-41); the line is flagged "no recent price" with two optional actions for the engineer: **Search the internet** and **Use a price list** (M-42) |
+| Web search returns nothing usable | Empty or low-confidence result | The line stays "no recent price"; nothing is invented |
+| Uploaded price list unreadable or a row has no ERP Item | Parse or item match fails | The row is listed as "needs an item code" and is not used until the engineer enters one |
 | Currency rate missing | ERP lookup | Line flagged "cannot convert", excluded |
 | Unit not convertible | Conversion lookup | Flagged; question to the engineer |
 

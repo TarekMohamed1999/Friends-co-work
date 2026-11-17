@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.9 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.10 (draft for approval)
 
+> **Changes in 1.10:** the pricing agent (T5) gets two optional price sources for a line with no recent price: an engineer-triggered internet price search and engineer-uploaded price lists kept on the platform (new section 8.16, FR-PRC-01..06; M-42). Both are Could priority in Sprint 2 and sit on the cut line (doc 05 §14). Also recorded in doc 05: pricing rules M-41.
+>
 > **Changes in 1.9:** Sprint 2 planning. Q16 answered: all six Tender agents stay in Sprint 2 (risk recorded in doc 04; cut line in doc 05). Q11 answered: agent memory (MEM) becomes its own short sprint after Sprint 2, and Contracting moves one sprint later. Q20 answered: Tarek supplies golden-set BOQs during the sprint. New questions Q24 (reuse contracting-hub code) and Q25 (acceptable cost per BOQ line). Problem definition [04](04-problem-definition-sprint-2.md), technical design [05](05-technical-design-sprint-2.md) and agent specs in [agents/](agents/) added.
 >
 > **Changes in 1.8:** the department orchestrator chat (FR-ORC-01) moves from Sprint 1 to Sprint 2. The only Sprint 1 agent needs an uploaded file, so an orchestrator would have nothing to call, and the run engine must first be split so a tool can start a child run. FR-ORC-02 and FR-ORC-03 stay in Sprint 1 (the disabled orchestrator agent rows are seeded and configurable). The department Chat tab shows a placeholder until Sprint 2.
@@ -365,6 +367,16 @@ flowchart LR
 | FR-MEM-11 | Memory is written only by a human action (say, confirm, teach, approve). Agents cannot write memory from uploaded documents, ERP data or their own output. | Must | S2 | BR-15, BR-02 |
 | FR-MEM-12 | Suggested lessons: rejection reasons, edits before approval and hallucination flags that repeat across users are grouped into suggested lessons; a user with the Teach grant can submit one, and it then needs admin approval like any lesson. Never activated automatically. | Could | Later | BR-15, BR-08 |
 | FR-MEM-13 | Lessons not used for 180 days (configurable) are listed for the admin and department reviewers, who can retire them. | Could | Later | BR-15 |
+
+#### 8.16 Price sources for the pricing agent (PRC)
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-PRC-01 | The pricing agent (T5) uses ERP prices within the maximum age (default 2 months, M-41). A line with none gets a "no recent price" flag. | Must | S2 | BR-01 |
+| FR-PRC-02 | For a line with no recent price the engineer may ask the agent to **search the internet** for prices. It is never automatic. Only the generic item name and unit leave the platform (no project, supplier, quantity or company data). Each result shows its web address, date and a quote, is labelled "web price – check", and is never chosen as the price without the engineer. An admin setting turns the option off. | Could | S2 (cut line) | BR-03 |
+| FR-PRC-03 | The engineer may **upload a price list** (Excel, CSV, text or scanned PDF) with its supplier, date and currency. The agent reads it, and each row is matched to an ERP Item; a row with no ERP Item must be given an item code by the engineer before it is used (as M-38). | Could | S2 (cut line) | BR-01 |
+| FR-PRC-04 | Uploaded price lists are **kept on the platform** until the owner or an admin deletes them. They are not removed by the payload retention purge. Who can see a list (the engineer, the Tender team, or all) is a setting to confirm. | Could | S2 (cut line) | BR-03 |
+| FR-PRC-05 | Price list rates count as a price source for T5. The list's date is subject to the maximum age (to confirm). | Could | S2 (cut line) | BR-01 |
+| FR-PRC-06 | Every web search and every price list upload, view and deletion is recorded in the audit log. | Could | S2 (cut line) | BR-12 |
 
 ### 9. Non-functional requirements
 
