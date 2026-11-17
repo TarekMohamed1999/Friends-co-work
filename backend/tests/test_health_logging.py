@@ -7,6 +7,7 @@ import httpx
 import pytest
 import respx
 import structlog
+from sqlalchemy import select
 
 from app.core import logging as cwlog
 from app.core import redis as cwredis
@@ -115,3 +116,34 @@ def test_sentry_event_is_stripped_of_bodies_and_variables():
           "exception": {"values": [{"stacktrace": {"frames": [{"function": "f", "vars": {"pwd": "x"}}]}}]}}
     out = cwlog._strip_event(ev, {})
     assert out["request"] == {"url": "http://x"} and "vars" not in out["exception"]["values"][0]["stacktrace"]["frames"][0]
+
+
+@respx.mock
+async def test_the_pricing_reader_is_checked_only_when_the_pricing_agent_is_on(client, dbs, monkeypatch):
+    from app.core.config import get_config
+    from app.models import Agent
+    await seed.run(dbs)
+    await login(client, dbs, "admin@friends.test", admin=True)
+    mock_up()
+    await cwredis.redis().set("worker:heartbeat", str(time.time()))
+    assert "pricing_reader" not in (await client.get("/api/v1/admin/health")).json()["checks"]  # agent off: no check, no alert
+    a = (await dbs.execute(select(Agent).where(Agent.slug == "tender.pricing"))).scalar_one()
+    a.is_enabled = True
+    await dbs.commit()
+    cfg = get_config()
+    monkeypatch.setattr(cfg, "pricing_erp_user", "")
+    monkeypatch.setattr(cfg, "pricing_erp_password", "")
+    h = (await client.get("/api/v1/admin/health")).json()
+    assert h["checks"]["pricing_reader"] == "not configured" and "pricing_reader" in h["alerts"]
+    monkeypatch.setattr(cfg, "pricing_erp_user", "svc@x")
+    monkeypatch.setattr(cfg, "pricing_erp_password", "pw")
+
+    async def ok(usr, pwd, target=None):
+        return "SID", "Svc"
+    monkeypatch.setattr("app.erp.gateway.login", ok)
+    assert (await client.get("/api/v1/admin/health")).json()["checks"]["pricing_reader"] == "ok"
+
+    async def bad(usr, pwd, target=None):
+        raise RuntimeError("no")
+    monkeypatch.setattr("app.erp.gateway.login", bad)
+    assert (await client.get("/api/v1/admin/health")).json()["checks"]["pricing_reader"] == "login failed"

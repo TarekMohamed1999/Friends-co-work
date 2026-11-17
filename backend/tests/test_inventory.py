@@ -107,6 +107,26 @@ async def test_a_pdf_with_no_text_is_marked_not_indexed_with_a_plain_reason(clie
     assert doc.status == "failed" and "scan" in doc.error
 
 
+async def test_a_scanned_pdf_is_read_page_by_page_by_a_vision_model_then_indexed(client, dbs, invt, tmp_path):
+    import json
+
+    from pypdf import PdfWriter
+
+    from tests.test_runs import LLM, completion
+    w = PdfWriter()
+    w.add_blank_page(100, 100)
+    w.add_blank_page(100, 100)
+    p = tmp_path / "scan.pdf"
+    w.write(p)
+    pages = iter(["Concrete C30 | m3 | 3549 EGP. Quotation valid for thirty days from the date shown on the page.", "Terms of payment: thirty days after delivery of the materials to site."])
+    llm = respx.post(LLM).mock(side_effect=lambda req: completion({"content": json.dumps({"text": next(pages)})}))
+    doc_id, _ = await index(client, invt, "scan.pdf", p.read_bytes(), "specification")
+    doc = await dbs.get(InventoryDocument, uuid.UUID(doc_id))
+    await dbs.refresh(doc)
+    assert doc.status == "ready" and doc.chunk_count >= 1 and llm.call_count == 2  # one call per page, with the image
+    assert "image_url" in llm.calls[0].request.content.decode()
+
+
 async def test_vector_search_is_by_meaning_inside_the_department_and_skips_disabled_documents(client, dbs, invt):
     doc_id, _ = await index(client, invt, "spec.csv", b"Topic,Note\nConcrete foundations,use 300 kg cement per cubic meter\nPaint facade,three coats plastic paint\n", doc_type="specification")
     other = (await dbs.execute(select(Department).where(Department.slug == "finance"))).scalar_one()

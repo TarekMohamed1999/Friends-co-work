@@ -2,7 +2,7 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-18 · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
 
@@ -35,6 +35,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Inventory, librarian, precedents, price lists (M-70, built, not run live):** new **Inventory** tab (typed documents, indexing with embeddings in pgvector), an internal **librarian** that finds relevant passages for T2 ("Based on" on items) and price list rows for T5, and **precedents** from approved pushes. **Admin must switch on the Inventory indexer in Admin > Agents with a connection and model** (the embedding model `openai/text-embedding-3-small` must be reachable through that connection with zero retention: not yet verified), and production Postgres needs the pgvector image (compose updated). Migration 0005 runs on restart. Scans are not indexed yet.
 
+- **Sprint 2 closeout (M-72, Nov 18, built, not run live; app restarted, `tender.price_search` enabled on dev for the pricing agent's users):** internet price search (per item, engineer-started, doc `agents/tender-price-search.md`); labour/equipment/subcontract rates from earlier Tenders; live progress in T5 and scanned T1; scanned PDFs in the Inventory (needs an image-capable indexer model); reader health check on the admin Health page. **S21 passed** (embeddings and web search with zero retention forced). Backend 331, frontend 94. **Still open in S2:** live golden-set run (needs a test-user password) and cost per line (Q25), the real read-only reader account, UOM read, `update_tender_resource_rates`, browser click-through, production `vector` extension, subcontract rate per Item (ERP method).
 - **Docs consolidated (M-71, Nov 17):** doc 05 sections 1–15 now describe the as-built Sprint 2 (agents table, D26–D30, diagram, T2 loop flow, migrations 0003–0005, components C31–C33, API, security, tests, S21, risks, actual work breakdown); the BRD is 1.21 (roadmap, §13.1 as-built, US-31..37, release status, KPIs, traceability, glossary). **Rule: every change updates the technical design body and the other docs in the same piece of work** (CLAUDE.md).
 
 ## Next steps

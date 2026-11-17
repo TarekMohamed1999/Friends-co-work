@@ -35,6 +35,8 @@ Price each breakdown line from the company's own purchase history and show the s
 | 1 | Fetch history | Code | **Price sources (M-41), company-wide: prices from all projects count (M-45).** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts, whose unit price per work item template is the price for the subcontract part (M-55)**; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
 | 2 | Convert | Code, then human | Currency to company currency at **today's ERP exchange rate, shown to the engineer, who confirms it** (or edits it) before prices are final (M-44); unit by Item UOM conversions; both flagged |
 | 3 | Pick the rate | Code | **Default: the average** of the prices within the age limit; the engineer can switch each line to the last or the lowest price (M-44); alternatives kept |
+| 3b | Labour, equipment and subcontract items (M-72) | Code | The rate of the same Item on **earlier Tenders' resource rows** (`Tender` with `Tender Labor Item`, `Tender Equipment Item`, `Tender Subcontract Item`; newest first), source "Tender rate", same age limit and currency rule, flag "rate from an earlier Tender"; price lists also count |
+| 3c | Live progress | Code | The prices decided so far are shown while the run works (every item up to 100 items, then every 20) |
 | 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
 | 5 | Flag | Code | No history, old price, large spread between alternatives |
 | 6 | Ask when needed | Human | For example two plausible suppliers with prices far apart (FR-AGT-11) |
@@ -110,6 +112,8 @@ Share of lines with no history; share of lines where the engineer changed the ra
 - [ ] The model never produces a price.
 - [ ] Flags appear for no history, old price and conversions.
 - [ ] No ERP write until the new Tender-rates method exists on the ERP and has been reviewed; then rates go to the Tender's rows only, never to a template.
+
+The engineer can start the **internet price search** for one item from the price cell ([tender-price-search.md](tender-price-search.md)); a chosen web price becomes a typed rate flagged "from the internet".
 
 ## 15. Open questions
 

@@ -15,7 +15,7 @@ from app.core.config import get_config
 from app.core.db import engine
 from app.core.redis import redis
 from app.erp import gateway
-from app.models import LlmCall
+from app.models import Agent, LlmCall
 
 HEARTBEAT_MAX_AGE_S = 45
 PROVIDER_CACHE_S = 60
@@ -127,13 +127,33 @@ def alerts_for(checks: dict, errors: dict) -> list[str]:
         out.append("erp_down")
     if checks.get("provider") != "ok":
         out.append("provider_down")
+    if checks.get("pricing_reader") not in (None, "ok"):
+        out.append("pricing_reader")
     if errors["calls"] >= MIN_CALLS_FOR_RATE and errors["rate"] > ERROR_RATE_ALERT:
         out.append("provider_errors")
     return out
 
 
+async def pricing_reader_status(db: AsyncSession) -> str | None:
+    """Only when the pricing agent is switched on: is the read-only reader account set up and can it log in? (M-58)"""
+    from app.services import price_reader
+    on = (await db.execute(select(Agent.id).where(Agent.slug == "tender.pricing", Agent.is_enabled.is_(True)))).first()
+    if on is None:
+        return None
+    if not price_reader.configured():
+        return "not configured"
+    try:
+        await price_reader._sid(db, fresh=True)
+        return "ok"
+    except Exception:
+        return "login failed"
+
+
 async def snapshot(db: AsyncSession) -> dict:
     checks = await probe()
+    reader = await pricing_reader_status(db)
+    if reader is not None:
+        checks["pricing_reader"] = reader
     errors = await provider_error_rate(db)
     hb_age = None
     try:

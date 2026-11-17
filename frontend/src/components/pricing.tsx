@@ -1,5 +1,5 @@
-import { useMutation } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Download, Globe } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,6 +11,52 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { messageOf } from '@/lib/errors'
+
+export interface WebCandidate { price: number; currency: string; uom: string | null; source_url: string; source_title: string | null; date: string | null; note: string | null }
+interface WebRun { status: string; error?: { message?: string } | null; output: { answer: string; candidates: WebCandidate[]; note: string } | null }
+
+/** Internet price search for one item (FR-PRC-02): started by the engineer, only the item name and unit are sent; a chosen price becomes a typed rate flagged "from the internet". */
+export function WebSearch({ price, onUse }: { price: ItemPrice; onUse: (c: WebCandidate) => void }) {
+  const { t } = useTranslation()
+  const [runId, setRunId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const start = useMutation({
+    mutationFn: () => { const f = new FormData(); f.set('item', price.item_label); if (price.uom) f.set('uom', price.uom); return api.postForm<{ id: string }>(`${V1}/agents/tender.price_search/runs`, f) },
+    onSuccess: (r) => { setError(''); setRunId(r.id) },
+    onError: (e) => setError(messageOf(e, t)),
+  })
+  const run = useQuery({
+    queryKey: ['web-search', runId], enabled: !!runId,
+    queryFn: () => api.get<WebRun>(`${V1}/runs/${runId}`),
+    refetchInterval: (q) => (['completed', 'failed', 'cancelled'].includes(q.state.data?.status ?? '') ? false : 2000),
+  })
+  const done = run.data?.status === 'completed' ? run.data.output : null
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <Button type="button" variant="outline" className="h-9 w-fit gap-2" disabled={start.isPending || (!!runId && !done && run.data?.status !== 'failed')} onClick={() => { setRunId(null); start.mutate() }}>
+        <Globe className="size-4" aria-hidden />{t('pricing.web.search')}
+      </Button>
+      {error && <ErrorNote message={error} />}
+      {run.data?.status === 'failed' && <ErrorNote message={run.data.error?.message ?? t('pricing.web.failed')} />}
+      {runId && !done && run.data?.status !== 'failed' && <span role="status" className="text-muted-foreground">{t('pricing.web.searching')}</span>}
+      {done && (
+        <div className="flex flex-col gap-1 rounded-lg border p-2">
+          <span className="text-muted-foreground">{done.note}</span>
+          {done.candidates.length === 0 && <span>{done.answer}</span>}
+          {done.candidates.map((c) => (
+            <div key={c.source_url} className="flex flex-wrap items-center gap-2">
+              <span dir="ltr" className="font-semibold">{c.price} {c.currency}{c.uom ? ` / ${c.uom}` : ''}</span>
+              {c.date && <span className="text-muted-foreground">{c.date}</span>}
+              <a href={c.source_url} target="_blank" rel="noopener noreferrer nofollow" className="underline">{c.source_title || new URL(c.source_url).hostname}</a>
+              {c.note && <span className="text-muted-foreground">{c.note}</span>}
+              <Button type="button" variant="outline" className="h-8" onClick={() => onUse(c)}>{t('pricing.web.use')}</Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export const BASES: ItemPrice['basis'][] = ['average', 'last', 'lowest', 'manual']
 
@@ -32,6 +78,7 @@ export function PriceCell({ price, readOnly, onChange }: { price: ItemPrice; rea
         {BASES.map((b) => <option key={b} value={b}>{t(`pricing.basisName.${b}`)}</option>)}
       </select>
       {price.flags.length > 0 && <span className="text-xs text-gold-text">{price.flags.join(' · ')}</span>}
+      {!readOnly && <WebSearch price={price} onUse={(c) => onChange({ basis: 'manual', rate: c.price, flags: [...price.flags.filter((f) => f !== 'from the internet'), 'from the internet'] })} />}
     </div>
   )
 }

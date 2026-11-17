@@ -74,6 +74,10 @@ class NotIndexable(Exception):
     """A file with nothing to read (a scan with no text layer, an empty sheet): a plain message for the Inventory list."""
 
 
+class ScanOnly(NotIndexable):
+    """A PDF with no text layer: the indexer may read its pages with a vision model."""
+
+
 def extract_chunks(path: Path, kind: str) -> list[str]:
     if kind in SHEET_KINDS:
         chunks = []
@@ -87,7 +91,7 @@ def extract_chunks(path: Path, kind: str) -> list[str]:
         pages = [(p.extract_text() or "") for p in PdfReader(str(path)).pages]
         chunks = [c for t in pages for c in text_chunks(t)]
         if not chunks:
-            raise NotIndexable("The PDF has no text layer (it is a scan); scanned documents are not indexed yet")
+            raise ScanOnly("The PDF has no text layer (it is a scan)")
         return chunks
     raise NotIndexable(f"Files of type {kind} are not indexed yet")
 

@@ -61,7 +61,7 @@ async def test_orchestrators_have_no_agent_page(client, dbs, seeded):
 async def test_admin_agents_list_has_agents_and_the_department_orchestrators(client, dbs, seeded):
     await login(client, dbs, "boss@friends.test", admin=True)
     rows = (await client.get("/api/v1/admin/agents")).json()
-    assert sorted(r["slug"] for r in rows if r["kind"] == "agent") == [AGENT, "tender.boq_parser", "tender.boq_to_tender", "tender.breakdown_engineer", "tender.indexer", "tender.item_summariser", "tender.pricing"]
+    assert sorted(r["slug"] for r in rows if r["kind"] == "agent") == [AGENT, "tender.boq_parser", "tender.boq_to_tender", "tender.breakdown_engineer", "tender.indexer", "tender.item_summariser", "tender.price_search", "tender.pricing"]
     assert "tender.orchestrator" in {r["slug"] for r in rows if r["kind"] == "orchestrator"}  # the admin picks the chat's model like any agent's
     doc_check = next(r for r in rows if r["slug"] == AGENT)
     assert doc_check["department"] == "platform" and doc_check["is_enabled"] is False

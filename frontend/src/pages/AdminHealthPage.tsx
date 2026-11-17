@@ -23,7 +23,7 @@ export default function AdminHealthPage() {
             <div className="overflow-x-auto rounded-xl border">
               <Table>
                 <TableBody>
-                  {CHECKS.map((c) => {
+                  {[...CHECKS, ...('pricing_reader' in data.checks ? ['pricing_reader'] : [])].map((c) => {
                     const ok = data.checks[c] === 'ok'
                     return (
                       <TableRow key={c}>
@@ -31,7 +31,7 @@ export default function AdminHealthPage() {
                         <TableCell>
                           <span className="inline-flex items-center gap-2">
                             <span aria-hidden className={`size-2 rounded-full ${ok ? 'bg-emerald-600' : 'bg-destructive'}`} />
-                            {ok ? t('health.ok') : t(`health.${data.checks[c] === 'no heartbeat' ? 'no heartbeat' : 'down'}`)}
+                            {ok ? t('health.ok') : t(`health.${['no heartbeat', 'not configured', 'login failed'].includes(data.checks[c]) ? data.checks[c] : 'down'}`)}
                           </span>
                         </TableCell>
                       </TableRow>

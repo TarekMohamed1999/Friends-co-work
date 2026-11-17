@@ -141,8 +141,22 @@ async def read_pages(ctx, images: list[dict], reader: str, ocr_url: str | None, 
     rows: dict[int, list[dict]] = {}
     failed: list[int] = []
     gate = asyncio.Semaphore(CONCURRENT_PAGES)
+    finished = 0
+
+    async def progress() -> None:
+        """Live progress (M-67): the page shows how many pages are read while the rest are still being read."""
+        nonlocal finished
+        finished += 1
+        if finished < len(images):
+            ar = getattr(ctx, "language", "en") == "ar"
+            msg = f"جارٍ القراءة: {finished} من {len(images)} صفحة." if ar else f"Reading pages: {finished} of {len(images)} done."
+            await ctx.publish_partial({"answer": msg, "sheet": "", "lines": [], "sections": [], "skipped": [], "units": [], "warnings": [], "not_found": []})
 
     async def one(image: dict) -> None:
+        await _one(image)
+        await progress()
+
+    async def _one(image: dict) -> None:
         key = f"scan:{reader}:{image['page']}"
         cached = ctx.recall(key)
         if cached is not None:

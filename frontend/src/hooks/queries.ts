@@ -86,8 +86,8 @@ export const useQuality = () =>
   useQuery({ queryKey: ['admin', 'quality'], queryFn: () => api.get<{ rows: QualityRow[] }>(`${V1}/admin/quality`), retry: noRetry4xx })
 
 export interface SystemHealth {
-  checks: Record<'database' | 'redis' | 'worker' | 'erp' | 'provider', string>
-  alerts: Array<'worker_missing' | 'erp_down' | 'provider_down' | 'provider_errors'>
+  checks: Record<string, string>
+  alerts: Array<'worker_missing' | 'erp_down' | 'provider_down' | 'provider_errors' | 'pricing_reader'>
   queue_depth: number | null
   worker_heartbeat_age_s: number | null
   provider_errors_last_hour: { calls: number; failed: number; rate: number }

@@ -36,6 +36,7 @@ BASE_DEFAULT = "EGP"
 CONTRACT = "Subcontractor Contract"
 CONTRACT_ITEM = "Contractor Contract Item"
 PRIVATE_DOCS, PRIVATE_RAW = "docs", "raw"
+TENDER_ROWS = {"labor_items": "Tender Labor Item", "equipment_items": "Tender Equipment Item", "subcontract_items": "Tender Subcontract Item"}  # M-72: earlier Tenders' own resource rates
 
 
 class SimilarItem(BaseModel):
@@ -139,7 +140,7 @@ class Pricing(AgentDefinition):
                 it["rate"], used = pr.pick_rate(docs[k], it["basis"])
                 it["doc_count"] = len(used)
                 it["manual"] = False
-                it["flags"] = [f for f in it["flags"] if f != "manual rate"]
+                it["flags"] = [f for f in it["flags"] if f not in ("manual rate", "from the internet")]  # the typed internet price is gone with the typed rate
             elif k in old:  # nothing to recompute from (purged): keep what was there
                 it["rate"], it["doc_count"] = old[k]["rate"], old[k]["doc_count"]
         return output
@@ -164,6 +165,24 @@ class Pricing(AgentDefinition):
                 rows.append({"source": doctype, "doc": g["name"], "date": str(g.get(date_field) or ""), "supplier": g.get("supplier"), "currency": g.get("currency"),
                              "rate": float(g.get("rate") or 0), "uom": g.get("uom")})
         return rows
+
+    async def _tender_rates(self, reader, table: str, code: str, ctx: AgentContext) -> list[dict]:
+        """Rates of this resource Item on earlier Tenders (labour, equipment, subcontract: no purchase history exists for them, M-72). Private."""
+        child = TENDER_ROWS.get(table)
+        if not child:
+            return []
+        fields = ["name", "modified", f"`tab{child}`.rate", f"`tab{child}`.currency"]
+        try:
+            got = await reader.get_list("Tender", fields=fields, filters=[[child, "item", "=", code], [child, "rate", ">", 0]], order_by="modified desc", limit=HISTORY)
+        except ErpError as e:
+            if is_session_error(e):
+                raise
+            ctx.memo.setdefault("unreadable", [])
+            if "Tender" not in ctx.memo["unreadable"]:
+                ctx.memo["unreadable"].append("Tender")
+            return []
+        return [{"source": "Tender rate", "doc": g["name"], "date": str(g.get("modified") or "")[:10], "supplier": None, "currency": g.get("currency"),
+                 "rate": float(g.get("rate") or 0), "uom": None} for g in got]
 
     async def _contracts(self, reader, templates: list[str], ctx: AgentContext) -> dict[str, list[dict]]:
         """Unit prices of Approved contract lines per template, newest contract first (M-55). Kept private."""
@@ -268,15 +287,17 @@ class Pricing(AgentDefinition):
         stored = await private.get(db, ctx.run_id, PRIVATE_RAW)
         if stored is None:
             stored = {"items": {}, "contracts": {}}
-            for (_t, code) in wanted:
+            for (t, code) in wanted:
                 if code not in stored["items"]:
-                    stored["items"][code] = await self._history(reader, code, ctx)
+                    stored["items"][code] = await self._history(reader, code, ctx) if t not in TENDER_ROWS else []
+                if t in TENDER_ROWS:
+                    stored["items"][code] = stored["items"][code] + await self._tender_rates(reader, t, code, ctx)
             lists = await librarian.price_rows(ctx, [(code, names.get(code) or w["label"]) for (_t, code), w in wanted.items()])  # the company's own price lists (M-43)
             for code, extra_rows in lists.items():
                 stored["items"][code] = stored["items"].get(code, []) + extra_rows
             stored["contracts"] = await self._contracts(reader, list(templates), ctx)
             await private.put(db, ctx.run_id, PRIVATE_RAW, stored)
-            counts = {s: sum(1 for docs in stored["items"].values() for d in docs if d["source"] == s) for s, _f, _c in pr.SOURCES} | {"Price list": sum(1 for docs in stored["items"].values() for d in docs if d["source"] == "Price list")}
+            counts = {s: sum(1 for docs in stored["items"].values() for d in docs if d["source"] == s) for s, _f, _c in pr.SOURCES} | {k: sum(1 for docs in stored["items"].values() for d in docs if d["source"] == k) for k in ("Price list", "Tender rate")}
             audit.record(db, "price_lookup", ctx.user_id, "run", ctx.run_id,
                          after={"items": len(wanted), "templates": len(templates), "documents": counts, "contracts": sum(len(v) for v in stored["contracts"].values())})
             await db.commit()  # counts only: no price, supplier or document is ever written to the audit log
@@ -306,13 +327,21 @@ class Pricing(AgentDefinition):
         info_cache: dict = {}
         items: list[ItemPrice] = []
         private_docs: dict[str, list[dict]] = {}
-        for (table, code), w in wanted.items():
+        ar = ctx.language == "ar"
+        every = 1 if len(wanted) <= 100 else 20  # live progress: the page shows the prices as they are decided, one item after another (M-67)
+
+        def partial(n: int) -> dict:
+            return PricingOutput(answer=f"Working: {n} of {len(wanted)} items priced." if not ar else f"جارٍ العمل: {n} من {len(wanted)} صنفًا.", warnings=[], items=items, base_currency=base,
+                                 fx={k: v for k, v in fx.items() if k != base}, max_age_days=max_age, note="").model_dump()
+        for n, ((table, code), w) in enumerate(wanted.items(), start=1):
             info = await self._item_info(ctx, code, info_cache)
             docs = self._docs_for(raw.get(code, []), info, fx, base, max_age, today)
             rate, used = pr.pick_rate(docs, basis)
             private_docs[key_of(table, code)] = docs
             items.append(ItemPrice(table=table, item=code, item_label=names.get(code) or info["name"] or w["label"], uom=info["stock_uom"], lines=w["lines"], basis=basis,
                                    rate=rate, doc_count=len(used), flags=pr.flags_for(docs, rate)))
+            if n % every == 0 and n < len(wanted):
+                await ctx.publish_partial(partial(n))
         for tpl, nos in templates.items():
             cdocs = []
             for d in contracts.get(tpl, []):

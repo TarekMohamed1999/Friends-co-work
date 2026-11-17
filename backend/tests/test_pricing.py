@@ -285,3 +285,46 @@ async def test_the_private_documents_are_purged_with_the_other_payloads(client, 
     await retention.purge(dbs)
     dbs.expire_all()
     assert (await dbs.execute(select(RunPrivate))).scalars().first() is None
+
+
+async def test_labour_equipment_and_subcontract_rates_come_from_earlier_tenders_within_the_age_limit(client, dbs, t5):
+    items_api([{"name": "LAB-1", "item_name": "Mason", "stock_uom": "Day", "uoms": []}, {"name": "EQ-1", "item_name": "Mixer", "stock_uom": "Hour", "uoms": []}])
+    purchases([])
+
+    def tender_rows(request):
+        fields = request.url.params.get("fields", "")
+        child = "Tender Labor Item" if "Tender Labor Item" in fields else "Tender Equipment Item"
+        recent, old = str(date.today() - timedelta(days=10)) + " 10:00:00", str(date.today() - timedelta(days=400)) + " 10:00:00"
+        rows = {"Tender Labor Item": [{"name": "TND-SECRET-1", "modified": recent, "rate": 200.0, "currency": "EGP"}, {"name": "TND-SECRET-2", "modified": old, "rate": 50.0, "currency": "EGP"}],
+                "Tender Equipment Item": [{"name": "TND-SECRET-3", "modified": old, "rate": 900.0, "currency": "EGP"}]}[child]
+        return httpx.Response(200, json={"data": rows})
+    respx.get(f"{ERP}/api/resource/Tender").mock(side_effect=tender_rows)
+    run = Run(agent_id=(await dbs.execute(select(Agent).where(Agent.slug == "tender.breakdown_engineer"))).scalar_one().id, department_id=t5["agent"].department_id, user_id=t5["user"].id,
+              status="completed", output={"answer": "x", "lines": [], "no_template": [], "material_gaps": [], "warnings": [], "templates": [
+                  {"boq_item_no": "1", "breakdown": [{"table": "labor_items", "item": "LAB-1"}, {"table": "equipment_items", "item": "EQ-1"}]}]})
+    dbs.add(run)
+    await dbs.commit()
+    rid = await start(client, t5, data={"breakdown_run": str(run.id)})
+    out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
+    by = {it["item"]: it for it in out["items"]}
+    assert by["LAB-1"]["rate"] == 200.0 and by["LAB-1"]["doc_count"] == 1 and "rate from an earlier Tender" in by["LAB-1"]["flags"]
+    assert by["EQ-1"]["rate"] is None and "no recent price" in by["EQ-1"]["flags"]  # the age limit applies to Tender rates too
+    assert "TND-SECRET" not in json.dumps(out) and "900" not in json.dumps(out)  # M-57: no document, no individual price
+
+
+async def test_prices_are_shown_while_the_run_is_still_working_and_the_partial_has_no_documents(client, dbs, t5, monkeypatch):
+    items_api([{"name": f"I-{n}", "item_name": f"Item {n}", "stock_uom": "Nos", "uoms": []} for n in (1, 2, 3)])
+    purchases(ROWS)
+    seen = []
+    from app.agents.context import AgentContext
+    orig = AgentContext.publish_partial
+
+    async def spy(self, output):
+        seen.append(json.loads(json.dumps(output)))
+        await orig(self, output)
+    monkeypatch.setattr(AgentContext, "publish_partial", spy)
+    rid = await start(client, t5, ["I-1", "I-2", "I-3"])
+    snap = await finish(client, t5, rid, "50") if (await client.get(f"/api/v1/runs/{rid}")).json()["status"] == "awaiting_input" else (await client.get(f"/api/v1/runs/{rid}")).json()
+    assert snap["status"] == "completed" and len(snap["output"]["items"]) == 3
+    assert [len(o["items"]) for o in seen] == [1, 2]  # item by item, the last one is the final output
+    assert not any(x in json.dumps(seen) for x in SECRETS)

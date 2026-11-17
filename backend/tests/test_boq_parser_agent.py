@@ -323,3 +323,19 @@ def test_scan_settings_are_validated():
         with pytest.raises(svc.SettingError):
             svc.validate(key, bad)
     assert svc.validate("scan.ocr_url", None) is None and svc.validate("scan.min_confidence", 0.7) == 0.7
+
+
+async def test_the_page_count_is_shown_while_scanned_pages_are_still_being_read(client, dbs, t1, monkeypatch):
+    from app.agents.context import AgentContext
+    seen = []
+    orig = AgentContext.publish_partial
+
+    async def spy(self, output):
+        seen.append(output["answer"])
+        await orig(self, output)
+    monkeypatch.setattr(AgentContext, "publish_partial", spy)
+    pages = iter([GOOD_PAGE, GOOD_PAGE])
+    t1["llm"].mock(side_effect=lambda req: completion({"content": json.dumps(next(pages))}))
+    rid, token = await post_pdf(client, t1, scanned_pdf(pages=2))
+    done = await finish_with_answers(client, t1, rid, token, [])
+    assert done["status"] == "completed" and seen == ["Reading pages: 1 of 2 done."]  # the last page is the final result, not a partial

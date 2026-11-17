@@ -418,8 +418,12 @@
       "worker_missing": "The background worker is not running. New runs will not start.",
       "erp_down": "The ERP is not reachable. Sign-in and approvals will fail.",
       "provider_down": "The model provider is not reachable. Agent runs will fail.",
-      "provider_errors": "More than 20% of model calls failed in the last hour."
-    }
+      "provider_errors": "More than 20% of model calls failed in the last hour.",
+      "pricing_reader": "The pricing reader account is missing or cannot log in. The pricing agent will fail."
+    },
+    "pricing_reader": "Pricing reader account",
+    "not configured": "Not set up",
+    "login failed": "Login failed"
   },
   "boq": {
     "checkQty": "Check this quantity",
@@ -563,7 +567,13 @@
       "lowest": "Lowest",
       "manual": "Typed by you"
     },
-    "hidden": "The purchase and contract documents behind a rate are not shown."
+    "hidden": "The purchase and contract documents behind a rate are not shown.",
+    "web": {
+      "search": "Search the internet",
+      "searching": "Searching…",
+      "use": "Use this price",
+      "failed": "The search failed"
+    }
   },
   "package": {
     "steps": "Pipeline steps",
