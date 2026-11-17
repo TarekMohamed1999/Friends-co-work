@@ -312,7 +312,8 @@
       "agent": "agent",
       "department": "department",
       "user": "user"
-    }
+    },
+    "parent": "Package (run and its child runs)"
   },
   "audit": {
     "title": "Audit",

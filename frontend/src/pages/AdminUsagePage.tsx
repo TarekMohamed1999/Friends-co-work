@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useUsage } from '@/hooks/queries'
 
-const GROUPS = ['day', 'agent', 'department', 'user', 'model'] as const
+const GROUPS = ['day', 'agent', 'department', 'user', 'model', 'parent'] as const
 const day = (d: Date) => d.toISOString().slice(0, 10)
 const usd = (n: number) => `$${n.toFixed(4)}`
 const egp = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 })
