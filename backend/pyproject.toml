@@ -3,11 +3,29 @@ name = "friends-coworker"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
-    "fastapi==0.136.*", "uvicorn[standard]", "pydantic>=2.7", "pydantic-settings",
-    "sqlalchemy[asyncio]>=2.0.30", "asyncpg", "alembic", "redis>=5", "arq",
-    "httpx", "cryptography", "structlog", "openai-agents==0.24.0", "python-multipart",
-    "uuid-utils", "pgserver==0.1.4", "pillow",
-    "pypdf", "pypdfium2", "openpyxl", "xlrd", "python-magic",
+    "fastapi==0.136.*",
+    "uvicorn[standard]",
+    "pydantic>=2.7",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "asyncpg",
+    "alembic",
+    "redis>=5",
+    "arq",
+    "httpx",
+    "cryptography",
+    "structlog",
+    "openai-agents==0.24.0",
+    "python-multipart",
+    "uuid-utils",
+    "pgserver==0.1.4",
+    "pillow",
+    "pypdf",
+    "pypdfium2",
+    "openpyxl",
+    "xlrd",
+    "python-magic",
+    "odfpy>=1.4.1",
 ]
 [project.optional-dependencies]
 observability = ["sentry-sdk"]
