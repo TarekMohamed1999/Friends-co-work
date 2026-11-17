@@ -39,7 +39,7 @@ Take a BOQ file and a Tender and run T1 → T2/T3 → T5 in order, then present 
 | 5 | Run T5 | Child run | Prices |
 | 6 | Assemble | Code | The package from the child runs' outputs; no model rewriting of numbers |
 | 7 | Review | Human | Edit, answer questions, approve per line or in bulk |
-| 8 | Hand to T4 | Child run | Only after approval; T4's proposals are approved with the package (FR-APR-06) |
+| 8 | Push templates, then add to the Tender | Human actions | The **Push** buttons create the templates (M-33, M-34, with a confirmation, M-36). Then **one button, "Add all to Tender"** (tentative, M-36), adds every BOQ line that now has a template with a single `add_boq_lines` call after a confirmation; lines without a template are reported and left out, as the ERP does |
 
 ## 6. Tools
 

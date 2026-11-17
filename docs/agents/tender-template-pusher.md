@@ -52,6 +52,8 @@ No model is used by this agent.
 
 ## 7. Human approval points
 
+**Push needs a confirmation (M-36).** Clicking Push (one template) or Push approved (all approved ones) opens a confirmation that lists exactly what will be created: each template with its breakdown, and any new resource Items it needs. Confirming that list is the human approval; each write is still recorded as its own proposal and audit entry. Adding the lines to the Tender is a separate action, "Add all to Tender", on the BOQ review screen (below and in the T6 spec).
+
 The package preview lists, in order, the items, templates and Tender lines to be created, each with its source. The engineer can untick any write. Approving the package does not make all writes at once without record: each is its own proposal with its own result and audit event. On reject nothing is written. Nothing is submitted or completed.
 
 ## 8. Model selection

@@ -102,10 +102,10 @@ sequenceDiagram
   W-->>U: review package
   U->>A: edit rows or chat a correction
   A->>W: continue_run, output v2, proposals of v1 superseded
-  U->>A: prepare ERP changes
-  A->>W: child run T4 builds proposals from v2, no model
-  U->>A: approve package
-  A->>E: items, then templates, then add_boq_lines, each its own proposal
+  U->>A: Push approved templates · confirm the list
+  A->>E: resource items, then templates, each its own proposal (M-33, M-36)
+  U->>A: Add all to Tender · confirm
+  A->>E: one add_boq_lines call, a proposal (M-36)
   alt one write fails
     A-->>U: report what ran and what did not, stop
   end
