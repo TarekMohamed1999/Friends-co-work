@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.8 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.9 (draft for approval)
 
+> **Changes in 1.9:** Sprint 2 planning. Q16 answered: all six Tender agents stay in Sprint 2 (risk recorded in doc 04; cut line in doc 05). Q11 answered: agent memory (MEM) becomes its own short sprint after Sprint 2, and Contracting moves one sprint later. Q20 answered: Tarek supplies golden-set BOQs during the sprint. New questions Q24 (reuse contracting-hub code) and Q25 (acceptable cost per BOQ line). Problem definition [04](04-problem-definition-sprint-2.md), technical design [05](05-technical-design-sprint-2.md) and agent specs in [agents/](agents/) added.
+>
 > **Changes in 1.8:** the department orchestrator chat (FR-ORC-01) moves from Sprint 1 to Sprint 2. The only Sprint 1 agent needs an uploaded file, so an orchestrator would have nothing to call, and the run engine must first be split so a tool can start a child run. FR-ORC-02 and FR-ORC-03 stay in Sprint 1 (the disabled orchestrator agent rows are seeded and configurable). The department Chat tab shows a placeholder until Sprint 2.
 >
 > **Changes in 1.7:** the agent page now shows run progress and the agent's own to-do list (FR-AGT-09, FR-AGT-10, Sprint 1), and in Sprint 2 lets the agent ask the user a question with options and lets the user chat with the agent to say what is wrong, after which the agent revises its output as a new version (FR-AGT-11..13, US-29, US-30, UX principle 6). Open questions Q22, Q23. Decisions M-14, M-15.
@@ -547,8 +549,9 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Release | Goal | Scope | Exit criteria |
 | --- | --- | --- | --- |
 | Sprint 1 (≤ 1 week) | Platform skeleton and governance | AUTH, SHELL, DEPT, USR, AGT-01..07, ORC-02..03, APR-01..05, MDL-01..06, USE-01..04, AUD-01..05, SET, MON, DEP, AGT-09, AGT-10 | Sprint 1 Definition of Done (doc 01) |
-| Sprint 2 (≤ 1 week) | Tender agents live in Tender tab; agents learn (lessons approved by the admin) | Tender agents T1–T6 in the build order of §13.1 (likely more than one sprint, Q16), AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06, USR-08, MEM-01..11 (scope to confirm, Q11) | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
-| Sprint 3 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
+| Sprint 2 (≤ 1 week) | Tender agents T1–T6 live in the Tender tab (all six, Q16) | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
+| Sprint 3 (≤ 1 week) | Agents learn: preferences per user and lessons approved by the admin (Q11) | MEM-01..11 (scope to confirm, Q12, Q13), USR-08 | Lessons improve a Tender agent on the golden set without breaking it; admin approval enforced |
+| Sprint 4 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
 | First production install | Running on the production server | DEP-02 on the production host, TLS, backups | US-14 passed; pen-test checklist |
 | Later | Report and dashboard builder | BLD-01..19, USR-09, builder agent, script sandbox | 10 sample reports from management rebuilt in the builder and reconciled with the ERP to the cent; sandbox escape tests pass; US-15..20 pass |
 | Later | More departments; cross-department orchestrator; SSO; learning extras | ORC-04, AUTH-06, MEM-12, MEM-13, department agents | Per sprint |
@@ -607,19 +610,21 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Q8 | Scheduled reports need ERP reads when the user is not signed in. Accept a read-only ERP service user per report owner, or keep reports on demand only? | Tarek | Before BLD-16 |
 | Q9 | How long are saved report editions kept? | Tarek | Before the builder sprint |
 | Q10 | Which managers get the Build grant, and may they share reports outside the Management department? | Tarek | Before the builder sprint |
-| Q11 | Sprint 2 is already full with the Tender agent. Keep memory core (MEM-01..11) in Sprint 2, or give it its own short platform sprint before Tender? | Tarek | Before Sprint 2 |
+| Q11 | Sprint 2 is already full with the Tender agent. Keep memory core (MEM-01..11) in Sprint 2, or give it its own short platform sprint before Tender? **Answered (M-20): its own short sprint after Sprint 2 (now Sprint 3).** | Tarek | Answered |
 | Q12 | Which departments want their own check before admin approval, and who does it (department head, senior engineer)? | Tarek | Before Sprint 2 |
 | Q13 | Should some lessons apply across agents of a department (e.g. "our company abbreviations"), or always per agent? | Tarek | Before Sprint 2 |
 | Q14 | Is the structured layout (app components) enough for management's screens, or do some need fully custom pages? Custom pages would run in an isolated frame and need more safety work. | Tarek with management | Before the builder sprint |
 | Q15 | Which data libraries may scripts use (e.g. pandas)? Each adds memory use and review effort. | Tarek | Builder technical design |
-| Q16 | Six Tender agents plus memory will not fit in one week. Split Tender over two sprints (T1, T3, T4 first; then T2, T5, T6)? | Tarek | Before Sprint 2 |
+| Q16 | Six Tender agents plus memory will not fit in one week. Split Tender over two sprints (T1, T3, T4 first; then T2, T5, T6)? **Answered (M-19): no, all six stay in Sprint 2; the risk is recorded in doc 04 and doc 05 has a cut line.** | Tarek | Answered |
 | Q17 | Work Item Templates are live as soon as they are created. How do we mark AI-created ones until an engineer verifies them (a "verified" check or status on the template, which is an ERP change)? | Tarek | Before T4 |
 | Q18 | Where should prices land: rates on template lines, rates on the Tender's resource lines, or both? The contracting API has no method to set them yet. | Tarek | Before T5 |
 | Q19 | Pricing rules: which documents count (Purchase Invoices only, or Purchase Orders and Supplier Quotations too), how old a price may be, which one to pick (last, lowest, average), and per project or company-wide? | Tarek with the Tender team | Before T5 |
-| Q20 | Golden set: 3–5 real client BOQs (Excel, ODS, PDF) with the engineer-approved mapping, breakdown and prices. | Tarek with the Tender team | Before Sprint 2 |
+| Q20 | Golden set: 3–5 real client BOQs (Excel, ODS, PDF) with the engineer-approved mapping, breakdown and prices. **Answered (M-21): Tarek supplies them during Sprint 2; development starts on the contracting-hub sample.** | Tarek with the Tender team | Ongoing, first extra by Sprint 2 day 3 |
 | Q21 | Zero retention and no training (BR-03): how it limits model choice and cost, and how strictly to apply it per agent. To be discussed with model selection. | Tarek | Model selection, before Sprint 2 |
 | Q22 | How long does a run wait for the user to answer an agent's question before it expires? Proposed default: 24 hours, admin-configurable. **Answered (M-16): 24 hours, admin-configurable.** | Tarek | Answered |
 | Q23 | Does the run cost cap (default $0.50) apply to the whole thread of a run, including revisions after chat, or to each turn? Proposed default: to each turn; monthly budgets still apply to everything. **Answered (M-16): each turn; monthly budgets still apply to everything.** | Tarek | Answered |
+| Q24 | Reuse the contracting-hub parser, template matching and title rules as the base for T1–T3 (port with tests), instead of writing them again? Proposed: yes. | Tarek | Sprint 2 day 2 |
+| Q25 | What cost per BOQ line and per BOQ is acceptable? To set after the first full run. | Tarek | After the first full run |
 
 ### 18. Traceability matrix
 

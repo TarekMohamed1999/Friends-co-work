@@ -1,0 +1,99 @@
+# Agent Spec: Tender — T2 BOQ breakdown engineer
+
+Nov 17, 2026 · Tarek Mohamed · Status: draft · Slug `tender.breakdown_engineer` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+
+## 1. Purpose
+
+For each BOQ line, find the Work Item Template V2 that already describes the work and reuse its breakdown; when none exists, propose a breakdown in the ERP's four parts (materials, labour, subcontract, equipment) with quantities per unit. Replaces the engineer searching the template library and building breakdowns by hand.
+
+## 2. Users and trigger
+
+| Who runs it | When | From where | Required grants |
+| --- | --- | --- | --- |
+| Tender engineer | After T1 produced lines | Agent card, or as a child run of T6 | Run on `tender.breakdown_engineer` |
+
+## 3. Inputs
+
+| Input | Format | Limits | Required | Notes |
+| --- | --- | --- | --- | --- |
+| BOQ lines | Output of T1 (by reference to a run) or a pasted/uploaded list | Up to 500 lines per run, processed in batches | Yes | Lines already matched can be skipped |
+| Tender | ERP Tender name | One | No | For context (category, project type) |
+
+## 4. Outputs
+
+| Output | Type | Fields | Evidence required |
+| --- | --- | --- | --- |
+| Match per line | List | `item_no`, `template` (ERP name or none), `confidence`, `reason`, `alternatives` (up to 3), `unit_agrees` | The template's own title, unit and description shown beside the BOQ text |
+| Proposed breakdown (lines with no template) | List | Per part: `item` (ERP Item or new), `qty_per_unit`, `unit`, `source` (`template X`, `similar templates`, `model knowledge – check`) | Source template and row, or the label "model knowledge – check" |
+| Material gaps | List | Material the ERP has no Item for | Flagged for the stock department; never created |
+
+## 5. Steps
+
+| # | Step | Done by | Detail |
+| --- | --- | --- | --- |
+| 1 | Load the template library | Code | `list_work_item_templates` (name, description, unit, category), cached for the run |
+| 2 | Shortlist candidates per line | Code | Port of contracting-hub `match_templates`: normalised Arabic text, number and unit agreement, token overlap; top 8 per line |
+| 3 | Choose the match | Model | Given the line and its shortlist, choose one or "none" with a reason; a vote of more than one reading may be used if the golden set shows it helps (hub `vote.py`) |
+| 4 | Check | Code | Unit must agree (or be convertible); every number in the template name must appear in the BOQ text or the line is flagged; a "none" with a very close template raises a question |
+| 5 | Ask when close | Human | Two candidates within a small margin: question with both and "neither" (FR-AGT-11) |
+| 6 | Build a breakdown for "none" | Model | From the closest existing templates' breakdowns first; model knowledge only for what is missing, labelled "model knowledge – check" |
+| 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); no match becomes "create resource item" (labour, subcontract, equipment) or "material gap" |
+| 8 | Hand over | Code | Matches go to T5; "none" lines go to T3 for a title and to T4 after approval |
+
+## 6. Tools
+
+| Tool | Kind | System + endpoint | Approval |
+| --- | --- | --- | --- |
+| `list_templates`, `get_template` | Read | `list_work_item_templates`; Work Item Template V2 and its four tables | None |
+| `list_items` | Read | `list_item_options` | None |
+| `ask_user`, `update_plan` | Read | Platform | The user's answer |
+
+It has no write tools. Creation of templates and items is T4's job after approval.
+
+## 7. Human approval points
+
+One review table: each BOQ line beside its matched template (title, unit, description, confidence, reason) or its proposed breakdown with a source label on every line. The engineer can change a match from the alternatives, edit quantities, and mark a line "no template needed". Nothing is written by this agent.
+
+## 8. Model selection
+
+| Step | Model | Capabilities needed | Privacy | Est. tokens in/out | Est. USD per run |
+| --- | --- | --- | --- | --- | --- |
+| 3 Choose the match | From the golden set (Q21) | Arabic, structured output | ZDR, no training | The hub's run: about 35k tokens for 83 lines | Unmeasured; the hub's figure is on a free model |
+| 6 Breakdown | From the golden set; stronger model | Arabic, construction knowledge, structured output | ZDR, no training | About 2k in / 1k out per unmatched line (assumption) | Unmeasured |
+
+## 9. Data sensitivity
+
+BOQ text and template names (company know-how). Sent only through the zero-retention gateway; the library itself stays in the ERP.
+
+## 10. Prompts
+
+Platform preamble, then: the ERP's templates are the source of truth; choose only from the shortlist given; never invent a template name; say "none" when unsure; label every breakdown line with its source. Prompt version `t2-1`. Rules from `docs/template-rules.md` apply to anything named.
+
+## 11. Failure modes
+
+| Failure | Detection | Behaviour |
+| --- | --- | --- |
+| Model names a template not in the shortlist | Code check | Treated as "none", flagged |
+| Unit disagreement | Unit check | Match kept as a candidate with a warning, not auto-chosen |
+| Library empty or unreachable | ERP error | "I could not read the template library from the ERP", run fails visibly |
+| Too many lines for one run | Count | Processed in batches with a progress step each; budget block stops safely |
+
+## 12. Evaluation
+
+Golden set: BOQ lines with the engineer-approved template (or "none"), starting with the hub's 83-line sample and its saved results. Metrics: match accuracy, false match rate (a wrong template chosen is worse than "none"), approval-without-edit rate. Threshold: at least 95% match accuracy and a false match rate under 2%.
+
+## 13. Monitoring
+
+Quality tab: edit rate per agent; a spike in "none" or in edited matches after a model or prompt change.
+
+## 14. Acceptance criteria
+
+- [ ] At least 95% accuracy on the golden set; false match rate under 2%.
+- [ ] Never proposes a template that is not in the ERP.
+- [ ] Every breakdown line has a source label; model-knowledge lines are visibly marked.
+- [ ] A close call raises a question and uses the answer.
+- [ ] No ERP write by this agent (test with a zero-POST assertion).
+
+## 15. Open questions
+
+Q21 model; Q24 reuse of the hub's matcher; whether a vote of several readings is worth its cost (decide from the golden set).

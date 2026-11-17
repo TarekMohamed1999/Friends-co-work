@@ -1,0 +1,292 @@
+# Technical Design: Friends Co-worker — Sprint 2: Tender agents
+
+Nov 17, 2026 · Tarek Mohamed · Status: draft for approval
+
+> Part of: [02 BRD & PRD](02-brd-prd.md) · Problem: [04 Problem Definition, Sprint 2](04-problem-definition-sprint-2.md) · Platform: [03 Technical Design, Sprint 1](03-technical-design-sprint-1.md) · Agent specs: [agents/](agents/)
+
+## 1. Design summary
+
+Sprint 2 adds six Tender agents and the platform features they need on top of the Sprint 1 run engine, gateway and approvals. The approach: **keep one run engine and extend it**, not build a second one. A run can pause for a question, continue after a chat correction, and start child runs. The Tender chain T1 → T2/T3 → T5 → T4 is a **coded pipeline** with a model only where code cannot do the step, and the department orchestrator chat is a thin model-driven router over it.
+
+Invariants (unchanged from Sprint 1, and tested again for every new agent):
+
+1. No ERP write without an approved proposal; only the executor writes; submit, cancel and delete are denied in the gateway.
+2. Every model call goes through the one gateway (zero retention, budget, audit).
+3. Agents act as the signed-in user; a child run uses the same session as its parent.
+4. Spreadsheet numbers, quantities and rates come from code, never from a model.
+5. Uploaded documents are data, not instructions.
+
+What exists and is reused: `services/runs.py` (create/execute, explain), `agents/` framework and registry, `AgentContext.propose`, `services/proposals.py` (atomic claim, drift check, expiry), `llm/` gateway, `erp/gateway.py` (`read_method`, `call_method`), file intake, SSE events, the agent page and the approvals pages. The Sprint 1 schema already holds `runs.parent_run_id`, `runs.state`, the run statuses `awaiting_input` and `superseded`, `conversations` and `messages`.
+
+What is new: migration 0003 (questions, messages, outputs, package order on proposals), the pause/resume and version mechanics, child runs, package approval, the six agents and the BOQ review screen.
+
+### Decisions that go beyond or differ from the requirements
+
+| # | Point | Requirement wording | Proposed design | Why |
+| --- | --- | --- | --- | --- |
+| D17 | Reuse of contracting-hub code | BRD §13.1 lists the agents only | Port the hub's logic into agent tools under `agents/departments/tender/` (BOQ sheet parser, template shortlist and matching, title rules and checks, item mapper). Port with tests and compare with the hub's saved results. Do not import the hub as a package. **Needs confirmation (Q24).** | About 3,800 lines of working code already exist for this path; rewriting loses its handling of Arabic BOQ quirks. |
+| D18 | Pause and resume | FR-AGT-11 | `ask_user` is a tool that stops the SDK run (`tool_use_behavior` with `stop_at_tool_names`); the engine saves `result.to_input_list()` in `runs.state`, sets `awaiting_input`, and `POST /runs/{id}/answer` enqueues `resume_run`, which continues with the saved input plus the answer. **To verify first (S11).** | Uses the SDK's own stop mechanism; no custom state machine around the model loop. |
+| D19 | Versions | FR-AGT-12, 13 | Every output is a row in `run_outputs` (version, reason). A chat correction or an edit creates version n+1 and sets that version's pending proposals to `superseded`. `runs.output` always holds the latest. | Earlier versions stay readable (M-15) and proposals never refer to a replaced result. |
+| D20 | Child runs | FR-ORC-01, D13 | Child runs run **inline in the parent's worker job, one after another**, each with its own `runs` row, cost cap, audit and proposals. Files are shared by reference (`run_files` rows pointing at the parent's stored file). The orchestrator does not use `agent.as_tool()`. | `as_tool()` would hide the sub-run from our audit and budgets. Queuing children as separate jobs could deadlock with only two workers. |
+| D21 | T6 is mostly code | BRD §13.1 T6 "runs the chain" | The BOQ-to-Tender package is a **coded pipeline** (T1, then T2, T3 for lines with none, then T5), with state in the parent run. A model is used only for free-text chat routing. | Deterministic, cheap, testable, and keeps numbers out of the model. The chat can still call each agent. |
+| D22 | Package approval | FR-APR-06 | Proposals get `package_run_id` and `position`. "Approve package" executes the proposals in order using the existing `proposals.approve` (so every write keeps its own claim, re-checks and audit event) and stops at the first failure. Later proposals can refer to earlier results with `{"$ref": "<proposal id>"}`, resolved by the executor. | `create_work_item_template_draft` may rename a template with a suffix; `add_boq_lines` must use the name the ERP actually returned. |
+| D23 | Edit before approve | FR-AGT-08 | **Package level:** the engineer edits the review table; saving creates output version n+1 (D19) and T4 builds proposals from the latest approved version. **Single proposal:** `PATCH /proposals/{id}` for fields the preview declares editable, re-validated and audited with before and after. The single-proposal edit is on the cut line. | Most edits happen on the review screen, before any proposal exists. |
+| D24 | Pricing writes | BRD Q18 | T5 reads and shows prices in Sprint 2. Writing rates needs a contracting method that does not exist; it is added only after Q18 is answered. | Avoids inventing an ERP write path. |
+| D25 | Question and pricing settings | FR-AGT-11, Q19 | New settings: `question.expiry_hours` (24) and `pricing.*` rules (documents, maximum age, pick rule, scope), editable by the admin. | Config is data, capability is code. |
+
+## 2. Environment facts
+
+Same dev VM as Sprint 1 (no Docker, 4 CPU, about 9.5 GB RAM shared with the ERP, two workers). Production is the Docker package of Sprint 1, not yet verified (Q1). The ERP test site is `site1.local`; the contracting app's v1 methods used here were read on 17 Nov 2026 in `contracting/api/external/` (`list_work_item_templates`, `list_item_options`, `get_tender_view`, `create_work_item_template_draft`, `create_work_item_template`, `create_resource_item`, `add_boq_lines`, `update_tender_boq_quantities`, `create_revised_version`). All run as the calling user. Methods are called as `contracting.contracting.api.external.v1.<name>`.
+
+## 3. Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["Agent page · BOQ review screen<br/>question card · chat"]
+  end
+  subgraph App["App server (changed parts in orange)"]
+    API["API"]
+    ENG["Run engine<br/>pause · resume · versions"]
+    PIPE["Tender pipeline<br/>T6 coded steps"]
+    AG["Agents T1–T5<br/>tools: parse · match · title · price"]
+    PROP["Proposals<br/>package order · $ref"]
+    GW["LLM gateway"]
+  end
+  subgraph Data
+    PG[("PostgreSQL")]
+    RD[("Redis queue + events")]
+  end
+  subgraph External
+    ERP["ERPNext + contracting v1 API"]
+    OR["OpenRouter, zero retention"]
+  end
+  UI -->|"REST · SSE"| API
+  API -->|"enqueue run · resume · continue"| RD
+  RD --> ENG
+  ENG --> PIPE --> AG
+  AG -->|"model calls"| GW --> OR
+  AG -->|"reads as the user"| ERP
+  AG -->|"proposals"| PROP
+  PROP -->|"approved writes, in order"| ERP
+  ENG --> PG
+  PROP --> PG
+  classDef changed fill:#fde7c8,stroke:#b3812f
+  classDef ext fill:#e6e6e6,stroke:#888
+  class ENG,PIPE,AG,PROP,API changed
+  class ERP,OR ext
+```
+
+**Read path:** agents read templates, items, UOMs, prices and the Tender through `ErpGateway.read_method` and `get_list` with per-agent allowlists, as the signed-in user. **Write path:** agent tools create proposals only; the executor runs them after the engineer approves, in package order.
+
+## 4. Critical flows
+
+### 4.1 BOQ to package
+
+```mermaid
+sequenceDiagram
+  participant U as Browser
+  participant A as API
+  participant W as Worker
+  participant E as ERP
+  U->>A: upload BOQ, choose Tender, start T6
+  A->>W: enqueue execute_run
+  W->>W: child run T1 · parse in code, model for unclear rows
+  alt a unit has no UOM match
+    W-->>U: question with options (awaiting_input)
+    U->>A: answer
+    A->>W: enqueue resume_run
+  end
+  W->>E: read templates and items as the user
+  W->>W: child runs T2 · T3 · T5, results into the package output v1
+  W-->>U: review package
+  U->>A: edit rows or chat a correction
+  A->>W: continue_run, output v2, proposals of v1 superseded
+  U->>A: prepare ERP changes
+  A->>W: child run T4 builds proposals from v2, no model
+  U->>A: approve package
+  A->>E: items, then templates, then add_boq_lines, each its own proposal
+  alt one write fails
+    A-->>U: report what ran and what did not, stop
+  end
+```
+
+### 4.2 Question and correction
+
+As in doc 03 §5.4. Added here: the saved state is the SDK input list in `runs.state`; a question expires after `question.expiry_hours` and the run becomes `failed` with the plain message "No answer within 24 hours"; only the run's owner can answer or correct.
+
+### 4.3 Package approval with references
+
+```mermaid
+sequenceDiagram
+  participant U as Browser
+  participant A as API
+  participant D as PostgreSQL
+  participant E as ERP
+  U->>A: approve package of run R
+  A->>D: list proposals of R by position
+  loop each proposal in order
+    A->>D: claim pending to executing, atomic
+    A->>A: resolve $ref from earlier results
+    A->>E: call_method as the user
+    alt ERP refuses
+      A->>D: mark failed, leave the rest pending
+      A-->>U: stop with the ERP message
+    else ok
+      A->>D: executed with result name
+    end
+  end
+```
+
+## 5. Data model changes (migration 0003)
+
+| Table or column | Change | Rule |
+| --- | --- | --- |
+| `run_questions` (new) | `run_id`, `seq`, `question` (P), `options` (P: label and value), `allow_free_text`, `status` open/answered/expired, `answer` (P), `answered_at`, `expires_at` | One open question per run at a time |
+| `run_messages` (new) | `run_id`, `role` user/agent, `kind` message/correction/question/answer, `content` (P), `output_version` | Corrections are also copied to `feedback` |
+| `run_outputs` (new) | `run_id`, `version`, `output` (P), `reason` first/correction/answer/edit | Unique (run_id, version); `runs.output` mirrors the latest |
+| `proposed_actions.status` | Add `superseded` to the enum | Set when a newer output version replaces it |
+| `proposed_actions.package_run_id`, `position` | New nullable columns | Execution order within a package |
+| `proposed_actions.depends_on` | New nullable fk | A `$ref` target; the executor refuses a proposal whose dependency did not execute |
+| `settings` | Keys `question.expiry_hours` (24), `pricing.sources`, `pricing.max_age_days`, `pricing.pick`, `pricing.scope` | Pricing defaults set after Q19 |
+| `runs` | No change (`parent_run_id`, `state` exist) | `state` is confidential and purged with payloads |
+| `run_files` | No schema change | A child gets its own rows with the parent's `storage_path`; purge deletes by run folder, so the parent's purge removes the file |
+
+(P) = payload: purged after `retention.payload_days`. Indexes: `run_questions (run_id, status)`, `run_outputs (run_id, version)`, `proposed_actions (package_run_id, position)`.
+
+## 6. Components (build order)
+
+### C21 Migration 0003 and settings
+Alembic migration for section 5; seed the new settings; extend purge to the new payload columns (`run_questions.question/options/answer`, `run_messages.content`, `run_outputs.output`, `runs.state`).
+
+### C22 Run engine: pause, resume, continue, versions
+- Split `runs.execute` into `_prepare` (load run, agent, session, files), `_run_model_loop` (the SDK call) and `_finish` (status, output, version). `execute` calls them in order; behaviour for existing agents does not change.
+- New jobs `resume_run(run_id, enc_token)` and `continue_run(run_id, enc_token, message)`. Both load `runs.state`, append the user turn and call `_run_model_loop`; the cost cap is per turn (M-16).
+- `ask_user(question, options, allow_free_text)` writes `run_questions`, publishes `question.asked`, and stops the loop (D18). The engine saves state and sets `awaiting_input`.
+- Output validation and the one repair retry stay as in Sprint 1.
+- A reaper rule: `awaiting_input` runs past `expires_at` become `failed` with the plain message.
+
+### C23 Questions, chat and versions API
+`POST /runs/{id}/answer`, `POST /runs/{id}/messages`, `GET /runs/{id}/versions`, `GET /runs/{id}/outputs/{version}`, `PATCH /runs/{id}/output` (edits, creates a version). Owner only; CSRF as everywhere. SSE adds `question.asked`, `message.created`, `output.version`.
+
+### C24 Package proposals
+`proposals.approve_package(db, user, sid, run_id)` per flow 4.3, built on `proposals.approve`. `$ref` resolution in the executor reads `result_name` of the `depends_on` proposal. Package state is derived: pending count, executed count, failed one. Superseding sets `status='superseded'` and clears the payload.
+
+### C25 Child runs and the Tender pipeline
+`runs.create_child(db, parent, agent, fields, file_ids)` and `runs.execute_inline(run_id, session)`. The pipeline (`agents/departments/tender/pipeline.py`) is a function over steps with the parent's `runs.state` holding `{step, child_run_ids}`; a child that ends `awaiting_input` pauses the parent (`awaiting_input`) and `resume_run` on the parent resumes the child, then continues the steps. Each child's cost rolls into reporting by `parent_run_id`; the Usage page can group by parent.
+
+### C26 Tender tools (ports from contracting-hub)
+`tender/boq_sheet.py` (find sheets and header, sections, sub-items, numbers; port of `boq_excel.py`), `tender/matching.py` (shortlist; port of `match_templates.py`), `tender/title_rules.py` (checks and cleanup; port of `template_summary.py` and `docs/template-rules.md`), `tender/item_map.py` (UOM and item mapping), `tender/erp_reads.py` (allowlisted reads). Pure functions with fixtures; no model calls inside them.
+
+### C27 T1 parser agent and the golden-set runner
+Agent per [tender-boq-parser.md](agents/tender-boq-parser.md). `python -m app.eval tender.boq_parser <golden dir>` runs the agent through the real engine as a test user and writes accuracy, cost and the model and prompt versions to a JSON report, which is also stored for the Audit page's Quality tab.
+
+### C28 T3 summariser and T4 pusher
+T3 per its spec. T4 has **no model**: it reads the approved package version and creates proposals with `package_run_id`, `position`, `depends_on` and `$ref` (items → templates → `add_boq_lines`). Allowlisted write methods: `create_resource_item`, `create_work_item_template_draft`, `create_work_item_template`, `add_boq_lines` (all names pass the deny pattern in `erp/policy.py`).
+
+### C29 T2 breakdown engineer and T5 pricing
+T2 per spec with the shortlist from C26. T5 per spec with price history read by `get_list` on Purchase Invoice Item and Purchase Order Item; currency and unit conversion in code; pricing settings from D25. T5's write tool is absent until Q18.
+
+### C30 T6 orchestrator and the Tender chat
+The pipeline (C25) as an agent definition whose "model loop" is the coded pipeline; the chat is the department orchestrator (`tender.orchestrator`) with tools that start the pipeline or an agent, answer "what can you do", and report on a run. Chat input accepts one file. When no agent is runnable the chat stays disabled (Sprint 1 behaviour).
+
+### C31 Frontend
+The question card, chat panel and version selector on the agent page (mockup layout confirmed in M-16); the **BOQ review screen** (table with section groups, per-line match, breakdown, price and flags, a "needs attention" filter, inline edit, bulk approve, jump to source); package approval progress. Arabic and RTL throughout; on phones the table becomes cards. Large BOQs render in pages of 50 lines to stay responsive.
+
+## 7. API surface (new or changed)
+
+| Method and path | Purpose | Who |
+| --- | --- | --- |
+| `POST /api/v1/runs/{id}/answer` | Answer an open question | Run owner |
+| `POST /api/v1/runs/{id}/messages` | Chat message or correction | Run owner |
+| `GET /api/v1/runs/{id}/versions`, `/outputs/{v}` | Read versions | Run owner |
+| `PATCH /api/v1/runs/{id}/output` | Edit the package output (new version) | Run owner |
+| `POST /api/v1/runs/{id}/package/approve` | Approve the package in order | Run owner with Approve |
+| `PATCH /api/v1/proposals/{id}` | Edit a pending proposal's declared fields (cut line) | Proposal owner |
+| `POST /api/v1/departments/{slug}/chat` | Department chat message (optional file) | Department member |
+| `GET /api/v1/runs/{id}` | Gains `questions`, `messages`, `version`, `children`, `package` | Run owner |
+
+## 8. Security and privacy
+
+- **Authorisation** is unchanged: owner-only answers, corrections, edits and approvals; a child run can never be started for an agent the user cannot run; checked again inside the pipeline.
+- **New write methods** are listed in the agent definitions' allowlists and in `policy`; the deny pattern still blocks `submit`, `cancel`, `delete`.
+- **Prompt injection:** BOQ text is passed inside the untrusted-document tags; tools that read the ERP take only identifiers the code derived; no tool sends data to a free-form destination.
+- **Data to third parties:** only the BOQ rows or page images a step needs, and template names, to the zero-retention provider. Prices and suppliers never go to a model (T5 step 4 sends item names only).
+- **Retention:** the new payload columns follow `retention.payload_days`; questions and chat are metadata only after purge.
+
+| Threat | Mitigation |
+| --- | --- |
+| A BOQ line tells the model to approve or write | Models have no write tools; proposals come from code |
+| A tampered `$ref` | The reference must point to a proposal of the same package that executed; otherwise refused |
+| Double approval of a package | Per-proposal atomic claim; a second click finds nothing pending |
+| A stale package after a correction | Superseded proposals cannot be approved |
+| Runaway cost on a 500-line BOQ | Per-turn cap, batching, monthly budgets, budget block ends the step |
+
+## 9. Observability
+
+Existing logs, usage, audit and health apply. Added: audit events `question_asked`, `question_answered`, `output_version`, `package_approved`, `package_stopped`, `proposal_edited`; Usage grouped by parent run; golden-set reports stored with model and prompt versions; health banner unchanged. Nothing from BOQ content is logged.
+
+## 10. Test plan
+
+| DoD item or FR | Test | Level |
+| --- | --- | --- |
+| Pause and resume (AGT-11) | `ask_user` stops the loop, state saved, answer resumes, expired question fails the run, only the owner answers | Unit and integration with a fake model |
+| Versions and corrections (AGT-12, 13) | Correction creates v2, v1 proposals `superseded`, v1 readable, feedback row written, cap per turn | Unit |
+| Package approval (APR-06) | Order respected, `$ref` resolved, first failure stops, rerun skips executed, double click once | Unit with respx on the ERP |
+| Edit before approve (AGT-08) | Package edit makes a version; proposal patch limited to declared fields and re-validated | Unit |
+| Child runs and orchestrator (ORC-01) | Own cost, audit, proposals; no ERP access by the orchestrator; user without a grant gets those steps left out | Unit |
+| T1 | Sample workbook parses to the hub's line list; numbers equal cells (property test); unit without UOM asks; scan path with a fake vision model | Unit and golden set |
+| T2 | Match never outside the shortlist; unit disagreement flagged; library read failure | Unit and golden set |
+| T3 | Hard checks (numbers, length, no new words) block approval | Unit |
+| T4 | Zero ERP writes before approval; idempotent rerun; no stock item created | Unit with respx |
+| T5 | Rate equals the cited document; no model-produced price; flags | Unit |
+| T6 | Full chain with fake models on the sample BOQ | Integration |
+| Accuracy ≥ 95% | Golden-set runner, report stored | Eval |
+| Arabic, RTL, phone | Vitest key parity and component tests; browser smoke on the review screen at desktop and phone width | Unit and UI smoke |
+| No write without approval, all six agents | Parametrised test over every agent definition | Unit |
+
+## 11. Rollout and rollback
+
+Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and additive. Tender agents are created disabled by the registry; the admin enables them and grants the Tender users after the golden-set report is reviewed. Rollback: disable the agents; no ERP schema change is part of Sprint 2 (any new contracting method for Q17 or Q18 would be a separate, reviewed ERP change).
+
+## 12. Staging checks
+
+| ID | Check | If different |
+| --- | --- | --- |
+| S11 | `openai-agents` 0.24.0: `tool_use_behavior` with `stop_at_tool_names` stops the run at `ask_user`, and `result.to_input_list()` plus a new user turn continues it, including image content | Use a custom stop (the tool raises a pause exception caught by the engine) and store the input list ourselves |
+| S12 | A user with only Tender permissions can call the v1 read methods and `create_work_item_template_draft` and `create_resource_item` on `site1.local` (then cancel or delete the test records by hand) | Grant roles to the test user; record the minimum roles in the install guide |
+| S13 | `add_boq_lines` works for that user on a test Tender and reports `missing` for unknown templates | Adjust the pipeline order or permissions |
+| S14 | The ERP UOM list and a unit synonym table cover the units in the sample BOQ | Extend the table; unknown units stay a question |
+| S15 | The ported parser reproduces the hub's result on the sample workbook (72 numbered lines) | Fix the port before any model work |
+| S16 | A zero-retention vision model reads a scanned BOQ page well enough (Q21) | Choose another model or accept lower scan accuracy and say so |
+| S17 | `runs.state` for a 20-page scan stays under a size that is practical in JSONB | Store page images by file reference, not inline |
+
+## 13. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Six agents plus five platform features in one week | Build order and cut line below; report at the end of each day; scope is Tarek's decision (M-19) |
+| SDK stop and resume does not behave as assumed | S11 on day 2 before building on it; fallback named |
+| Ported code carries hidden bugs | Tests from the hub's fixtures and saved results; S15 first |
+| Real BOQs are messier than the sample | Golden set grows; the unparsed rows list is shown, never hidden |
+| Template library pollution | Reuse-before-create, hard title checks, creation only after approval |
+| Long BOQ in a long run | Batching, step progress, per-step retry; the reaper timeout covers the pipeline's total budget |
+
+## 14. Work breakdown (days 2–5; estimates unvalidated)
+
+| Day | Work | Depends on |
+| --- | --- | --- |
+| 1 (today) | Documents 04, 05, agent specs; decisions M-19..M-21 | — |
+| 2 | S11, S12, S15; C21 migration; C22 engine split, pause and resume; C23 answer API; question card in the UI; C26 parser port; C27 T1 and the golden-set runner; model choice for T1 (Q21, Q24) | Approval of the docs; Q21, Q24 |
+| 3 | Versions and chat (C22, C23, UI chat); C24 package proposals; T3; T4; start T2 | Q17 for T4's marking |
+| 4 | T2; T5 read-and-show; child runs (C25); BOQ review screen and package edit (C31) | Q18, Q19 for T5 rules |
+| 5 | T6 pipeline and chat (C30); golden-set run and report; hardening; Arabic and phone smoke; user guide; handoff | Golden BOQs from Tarek |
+
+**Cut line, in the order things are dropped if time runs short:** single-proposal edit (D23) → T6 free chat (pipeline stays) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
+
+## 15. Next actions
+
+- [ ] Tarek: approve docs 04, 05 and the specs, or comment.
+- [ ] Tarek: answer Q24 (reuse the hub's code) and Q21 (model choice) before day 2; Q17, Q18, Q19 before day 3.
+- [ ] Tarek: send golden-set BOQs with the engineer-approved result as they are ready.
+- [ ] Claude, day 2 first hour: S11, S12, S15, report before building on them.

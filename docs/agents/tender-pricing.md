@@ -1,0 +1,95 @@
+# Agent Spec: Tender — T5 BOQ pricing agent
+
+Nov 17, 2026 · Tarek Mohamed · Status: draft, **blocked on Q18 and Q19** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+
+## 1. Purpose
+
+Price each breakdown line from the company's own purchase history and show the supplier, date and source document behind every rate, so the engineer decides with evidence instead of memory.
+
+## 2. Users and trigger
+
+| Who runs it | When | From where | Required grants |
+| --- | --- | --- | --- |
+| Tender engineer | After the breakdown is settled | Agent card, or child run of T6 | Run on `tender.pricing`; ERP read on Purchase Invoice, Purchase Order, Item, Supplier |
+
+## 3. Inputs
+
+| Input | Format | Limits | Required | Notes |
+| --- | --- | --- | --- | --- |
+| Breakdown lines | Output of T2 (by reference) | Up to 2,000 lines | Yes | Item, unit, quantity per unit |
+| Pricing rules | Settings | Admin-editable | Yes | Which documents count, maximum age, which rate to pick, scope (Q19) |
+
+## 4. Outputs
+
+| Output | Type | Fields | Evidence required |
+| --- | --- | --- | --- |
+| Rate per line | List | `rate`, `currency`, `supplier`, `date`, `document` (name and link), `basis` (last, lowest, average), `alternatives`, `age_days` | The ERP document and row the rate was read from |
+| Similar-item rate | List | Same, labelled "similar item" with the item used and why | Same |
+| Flags | List | No history, price older than the limit, currency conversion used, unit conversion used | The documents involved |
+| Proposals | Write proposal | Rates written to template or Tender lines | Not defined until Q18 |
+
+## 5. Steps
+
+| # | Step | Done by | Detail |
+| --- | --- | --- | --- |
+| 1 | Fetch history | Code | Purchase Invoice and Purchase Order items for the same Item within the age limit; Supplier Quotation if Q19 includes it |
+| 2 | Convert | Code | Currency to company currency by the ERP's rates; unit by Item UOM conversions; both flagged |
+| 3 | Pick the rate | Code | By the configured rule (last, lowest, average); alternatives kept |
+| 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
+| 5 | Flag | Code | No history, old price, large spread between alternatives |
+| 6 | Ask when needed | Human | For example two plausible suppliers with prices far apart (FR-AGT-11) |
+
+## 6. Tools
+
+| Tool | Kind | System + endpoint | Approval |
+| --- | --- | --- | --- |
+| `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, by item, with supplier and date | None |
+| `get_exchange_rate` | Read | Currency Exchange | None |
+| `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
+| `propose_set_rates` | Write proposal | **Not defined**: depends on Q18 (the contracting API has no such method yet) | Engineer approves |
+
+## 7. Human approval points
+
+A table of breakdown lines with rate, supplier, date, document link, alternatives and flags; the engineer picks a different alternative or types a rate by hand before approving. Until Q18 is answered the agent shows and exports prices but writes none.
+
+## 8. Model selection
+
+| Step | Model | Capabilities needed | Privacy | Est. tokens in/out | Est. USD per run |
+| --- | --- | --- | --- | --- | --- |
+| 4 Similar items | From the golden set (Q21) | Arabic, structured output | ZDR, no training | About 1k in / 0.2k out per item without history (assumption) | Unmeasured |
+
+## 9. Data sensitivity
+
+Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4.
+
+## 10. Prompts
+
+Preamble plus: choose only from the shortlist; do not output a number as a price; say "none" when nothing fits. Prompt version `t5-1`.
+
+## 11. Failure modes
+
+| Failure | Detection | Behaviour |
+| --- | --- | --- |
+| No price history | Empty result | Flag "no history"; no rate invented |
+| Price older than the limit | Age check | Shown with a warning, not chosen unless it is the only one and the user accepts |
+| Currency rate missing | ERP lookup | Line flagged "cannot convert", excluded |
+| Unit not convertible | Conversion lookup | Flagged; question to the engineer |
+
+## 12. Evaluation
+
+Golden set: breakdown lines with the engineer's accepted rate and its source. Metrics: the chosen rate equals the cited document's rate (must be 100%), agreement with the engineer's accepted rate, similar-item acceptance rate. Threshold: 100% on document fidelity; agreement target agreed with the Tender team after the first run.
+
+## 13. Monitoring
+
+Share of lines with no history; share of lines where the engineer changed the rate; prices older than the limit.
+
+## 14. Acceptance criteria
+
+- [ ] Every shown rate equals the cited ERP document's rate (tested by replay).
+- [ ] The model never produces a price.
+- [ ] Flags appear for no history, old price and conversions.
+- [ ] No ERP write until Q18 is decided and its method exists.
+
+## 15. Open questions
+
+Q18 where prices land and which method writes them; Q19 pricing rules; Q21 model; whether Supplier Quotations count.

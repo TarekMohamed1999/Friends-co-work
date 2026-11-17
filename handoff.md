@@ -2,46 +2,47 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 1 built (day 5 done, except the browser click-through) · **Code:** `backend/` (135 tests), `frontend/` (35 tests), served at http://localhost:8200 (from another machine: http://192.168.1.95:8200). API and workers were restarted on the day-5 code.
+**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 1 (definition day, documents only; no code changed) · **Code:** Sprint 1 as committed (`backend/` 135 tests, `frontend/` 35 tests), served at http://localhost:8200.
 
 ## Where we are
 
-- Docs 01–03 approved (M-08); BRD is **v1.8**; decisions M-09..M-18 are in `memory.md`. Build notes and design differences: doc 03 §19 (days 1–5).
-- **Built in Sprint 1:** ERP sign-in and sessions, departments and access, admin pages, LLM gateway with zero-retention enforcement, model catalogue and connections, file intake, agent framework, run engine with progress and to-do list, test agent `platform.document_check`, approvals and ERP drafts, budgets and usage, audit/feedback/retention, reaper.
-- **Day 5 (done, automated tests only):**
-  - **Health (C18):** `/readyz` now reports database, Redis, worker, ERP and model provider (only database and Redis decide readiness). Admin → Health page; a red banner for administrators when the worker stops, the ERP or provider is down, or over 20% of model calls failed in the last hour.
-  - **Logs:** one JSON line per log, with `request_id` (also the `X-Request-ID` header), `user_id` and `run_id`; secrets scrubbed. Optional Sentry/GlitchTip via `CW_SENTRY_DSN`.
-  - **Packaging (C20):** `deploy/` has the Dockerfiles, Compose file, Caddyfile, `.env.example` and `INSTALL.md`; `backend/uv.lock` added. **Never built or started: no Docker on the dev VM.**
-- **Not built:** C12 orchestrator chat (moved to Sprint 2 with the run-engine split, M-18); Langfuse/OTLP traces and the observability compose file (cut); a Settings page for the ERP address (API only).
-- Dev data: connection "OpenRouter" (key from `.env`); `platform.document_check` enabled; `cw-test@friends.test` has Run+Approve on it (its password is only in an old session scratchpad). A few dev runs exist from live tests. **Nothing is committed to git yet** (all files untracked). `.env` (untracked) holds the OpenRouter key.
+- Sprint 1 is built and committed (six commits on `master`). Tarek's browser click-through and the Docker package test (Q1) are still open (next step 4).
+- **Sprint 2 day 1 (done):** decisions M-19 (all six Tender agents in Sprint 2), M-20 (memory is its own sprint after Sprint 2), M-21 (Tarek supplies the golden set during the sprint). BRD is **v1.9**. New documents, all **draft, awaiting Tarek's approval**:
+  - [04 Problem Definition, Sprint 2](docs/04-problem-definition-sprint-2.md)
+  - [05 Technical Design, Sprint 2](docs/05-technical-design-sprint-2.md) (decisions D17–D25, staging checks S11–S17, day-by-day plan with a cut line)
+  - [Agent specs T1–T6](docs/agents/): T1 is complete; T2–T6 follow the same template; T5 is blocked on Q18/Q19 and T4's marking of AI-created templates on Q17.
+- **Key finding:** `~/contracting-hub` already holds about 3,800 lines of working prototype code for the same path (BOQ Excel parser, template matching with a model vote, template-title rules, item mapper) plus a real sample BOQ and a saved model run in `samples/`. The design proposes porting it with tests (D17, Q24).
+- Another finding: a Tender line needs an existing template (`add_boq_lines` skips lines whose template is missing), so the order is fixed: parse, match or create templates, then add lines.
 
 ## Next steps
 
-1. **Tarek:** open http://192.168.1.95:8200, sign in as `Administrator` (Claude does not have this password, so the Chrome smoke test was not run), and click through: run Platform → Document check with a PDF, a scan, an image and an Excel file; **approve** the proposed ToDo and check it in the ERP (then cancel it); open Admin → Health, Usage and Audit (open "AI calls" on a run); set a tiny monthly budget on the test agent and see the block and the banner; stop the workers (`pkill -f "arq app.worker"`) and within a minute see the red banner on Admin → Health (restart them with `./cw.sh start`); check Arabic (RTL) and phone width on all of these. Tell me what to change.
-2. **Tarek:** give a Docker machine (Q1). First install per `deploy/INSTALL.md` is the test of the whole package.
-3. **Tarek:** decide whether to commit the repository now (nothing is in git).
-4. **Sprint 2 (plan first, M-11):** first resolve the open questions below (Q11, Q16, Q20, Q21), then the Tender agents, the agent questions and chat (M-15), and C12 with the run-engine split.
+1. **Tarek:** review docs 04 and 05 and the six agent specs; approve or comment.
+2. **Tarek, before day 2:** answer **Q24** (reuse the hub's code) and **Q21** (model choice and zero retention for BOQ reading). Before day 3: **Q17** (marking AI-created templates), **Q18** (where prices land), **Q19** (pricing rules). Send golden-set BOQs with the engineer-approved result as they are ready.
+3. **Day 2 (plan first, M-11; the design is the plan once approved):** first hour S11, S12, S15 (SDK stop and resume, Tender-only ERP user, parser port reproduces the hub's result); then migration 0003, the engine split with pause and resume, the answer API and question card, the parser port, T1 and the golden-set runner.
+4. **Still open from Sprint 1:** Tarek's click-through (approvals, health, usage, audit, Arabic and phone) and a Docker machine (Q1) to test `deploy/INSTALL.md`.
 
 ## Open questions
 
 | Doc | Q | Topic | Needed by |
 | --- | --- | --- | --- |
-| 01 | Q1 | Docker test machine | Now (to verify C20) |
-| 01 | Q5 | Start date and working days (build is running now) | Confirm |
-| 02 | Q11, Q16 | Sprint split for memory and Tender agents | Before Sprint 2 |
-| 02 | Q12, Q13 | Department lesson checks; lesson scope | Before Sprint 2 |
-| 02 | Q17, Q18 | Marking AI-created templates; where prices land | Before T4 / T5 |
-| 02 | Q20, Q21 | Tender golden set; zero retention in model selection | Before Sprint 2 |
+| 01 | Q1 | Docker test machine (verifies the production package) | Before go-live |
+| 01 | Q5 | Start date and working days | Confirm |
+| 02 | Q17 | Marking AI-created templates (needs an ERP change) | Sprint 2 day 3 |
+| 02 | Q18, Q19 | Where prices land; pricing rules | Sprint 2 day 3 |
+| 02 | Q21 | Zero retention and model choice per agent | Sprint 2 day 2 |
+| 02 | Q24, Q25 | Reuse the hub's code; acceptable cost per BOQ line | Day 2; after the first full run |
+| 02 | Q12, Q13 | Department lesson checks; lesson scope | Before the memory sprint (Sprint 3) |
+| 02 | Q20 | More golden-set BOQs | Ongoing, first extra by day 3 |
+
+Answered this session: Q11, Q16, Q20 (M-19..M-21).
 
 ## Risks to watch now
 
-- **Not yet clicked through:** approvals, usage, audit and the new health page are covered by tests only; the first real approval against the ERP (ToDo owned by the user) has not been run live.
-- **Docker package untested:** written from the design, linted as YAML only. Expect small fixes at first install (health checks, `deploy.replicas`, the backup loop, TLS on a private network).
-- **`base_modified` format (Sprint 2):** no agent sets it yet; when one does, its format must equal the ERP's `modified` string, or every update will fail as "changed since proposal".
-- **Budget timing:** alerts and blocks use calendar months in UTC and the spend recorded so far; a call already in flight when the limit is reached still completes.
-- **Provider stalls:** one live call to `deepseek-v4.1-flash` hung for minutes; the deadline stops it. Pick the model per agent with a golden set (Q20/Q21) and watch latency.
-- **Scans and Excel with a real model are untested** (unit-tested only); the vision path is the one most likely to need prompt work.
-- **RTL with shadcn/ui:** the new pages use native `<select>`, date inputs and a dialog; the Arabic smoke test must cover them.
-- **ZDR list is not a full filter:** handled by excluding `:free` and `safety_retention` endpoints; confirm when models are selected (Q21).
-- Sprint 2 scope is too large for one week as written (Q11, Q16), and now also holds C12 and the run-engine split. Work Item Template V2 has no draft state (Q17).
-- Notes: `cw.sh stop` also kills anything on :8200 and `arq app.worker` processes (the reaper cleans up a run orphaned this way within about 15 minutes). Tests never read the dev OpenRouter key (`conftest.py` blanks it). Many older files fail the 160-column ruff line-length rule; the new code passes.
+- **Sprint 2 is too big for one week** (six agents plus pause and resume, versions, child runs, package approval, review screen). Recorded in doc 04 §9; doc 05 §14 has the cut line and the things that must not be dropped.
+- **SDK stop and resume** (D18) is an assumption until S11 passes; the fallback is named in doc 05.
+- **Golden set is thin** (one sample BOQ today); accuracy numbers must always state the sample size.
+- **Not yet clicked through (Sprint 1):** approvals, usage, audit and the health page are covered by tests only; the first real approval against the ERP has not been run live.
+- **Docker package untested:** written from the design, linted as YAML only.
+- **`base_modified` format:** `add_boq_lines` takes `modified` only optionally, so the risk is lower for T4; any update agent must still match the ERP's `modified` string.
+- **Budget timing, provider stalls, scans and Excel with a real model, RTL with shadcn/ui, ZDR list not a full filter:** unchanged from Sprint 1; see git history of this file.
+- Dev data and notes: connection "OpenRouter" (key in untracked `.env`); `platform.document_check` enabled; `cw-test@friends.test` password is only in an old session scratchpad; `cw.sh stop` also kills anything on :8200 and arq workers. Tests never read the dev OpenRouter key.
