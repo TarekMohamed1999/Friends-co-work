@@ -1,6 +1,6 @@
 # Agent Spec: Tender — T5 BOQ pricing agent
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft, **blocked on Q19 and on a new ERP method (Q18 answered, M-29)** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+Nov 17, 2026 · Tarek Mohamed · Status: draft, **pricing rules settled (Q19, M-41, M-44, M-45); blocked only on a new ERP method for writing Tender rates (Q18 answered, M-29)** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
 
 ## 1. Purpose
 
@@ -32,7 +32,7 @@ Price each breakdown line from the company's own purchase history and show the s
 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
-| 1 | Fetch history | Code | **Price sources (M-41):** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
+| 1 | Fetch history | Code | **Price sources (M-41), company-wide: prices from all projects count (M-45).** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
 | 2 | Convert | Code, then human | Currency to company currency at **today's ERP exchange rate, shown to the engineer, who confirms it** (or edits it) before prices are final (M-44); unit by Item UOM conversions; both flagged |
 | 3 | Pick the rate | Code | **Default: the average** of the prices within the age limit; the engineer can switch each line to the last or the lowest price (M-44); alternatives kept |
 | 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
@@ -97,4 +97,4 @@ Share of lines with no history; share of lines where the engineer changed the ra
 
 ## 15. Open questions
 
-The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29); Q19 pricing rules; Q21 model; whether prices older than 2 months and contract rates are shown only as a reference, and whether the 2-month limit also applies to contract rates.
+The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29). Q19 pricing rules are settled (M-41, M-44, M-45); Q21 model; whether prices older than 2 months and contract rates are shown only as a reference, and whether the 2-month limit also applies to contract rates.

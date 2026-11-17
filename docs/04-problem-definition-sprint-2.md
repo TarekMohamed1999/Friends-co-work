@@ -129,7 +129,7 @@ Baselines are unmeasured until the first golden BOQ is timed by hand; the target
 | Few golden samples early | Medium | Accuracy cannot be proven | Use the hub's sample first; Tarek supplies more; report the sample size next to every accuracy number |
 | Zero-retention list limits strong vision/reasoning models | Medium | Higher cost or lower accuracy | Q21 discussed with the first measured results |
 | AI-created templates pollute the live library | Medium | Near-duplicate or wrong templates used in bids | Reuse-before-create (similar templates first), the hub's title rules enforced by code, creation only after approval; no marking in the ERP (M-32), so the pre-approval review is the control |
-| Pricing rules are undecided (Q19) and the write method for Tender rates does not exist yet | High | T5 cannot finish | Build T5's read-and-show part first; decide rules before day 4 |
+| The write method for Tender rates does not exist yet (pricing rules are settled, M-41, M-44, M-45) | High | T5 cannot finish | Build T5's read-and-show part first; decide rules before day 4 |
 | Porting the hub's code brings its gaps | Medium | Hidden bugs | Port with tests; compare against the hub's saved results |
 
 ## 10. Open questions and next steps
