@@ -31,7 +31,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 | 02 | Q25 | Acceptable cost per BOQ line and per BOQ | After the first full run |
 | 02 | Q20 | More golden-set BOQs (incl. PDF and scans) | Needed by day 5 |
 | — | — | The real read-only pricing reader account (M-58); UOM read access | Before T5 is used for real |
-| — | — | Confirm: contract price has no age limit but a flag, and only Approved contracts count (Tarek's "yes" answers read as agreeing) | Confirm |
+| — | — | Settled (M-59): the age limit applies to contract prices; only Approved contracts count (Tarek confirmed the age rule; Approved-only still read from his "yes") | Confirm Approved-only |
 | 01 | Q1 | Docker test machine | Before go-live |
 | 01 | Q5 | Start date and working days | Confirm |
 | 02 | Q12, Q13 | Department lesson checks; lesson scope | Before the memory sprint (Sprint 3) |

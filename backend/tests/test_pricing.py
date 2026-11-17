@@ -166,7 +166,7 @@ async def test_the_rate_is_computed_from_the_documents_but_only_the_rate_reaches
 async def test_a_subcontract_price_is_the_newest_approved_contract_for_the_matched_template(client, dbs, t5):
     items_api([])
     purchases([])
-    con = contracts([("CONTRACT-LEAK-2", 400, "concrete 300", 500.0), ("CONTRACT-LEAK-1", 900, "concrete 300", 450.0)])
+    con = contracts([("CONTRACT-LEAK-2", 20, "concrete 300", 500.0), ("CONTRACT-LEAK-1", 30, "concrete 300", 450.0)])
     run = Run(agent_id=(await dbs.execute(select(Agent).where(Agent.slug == "tender.breakdown_engineer"))).scalar_one().id, department_id=t5["agent"].department_id, user_id=t5["user"].id,
               status="completed", output={"answer": "x", "templates": [], "no_template": [], "material_gaps": [], "warnings": [],
                                           "lines": [{"boq_item_no": "1", "template": "concrete 300"}, {"boq_item_no": "2", "template": "concrete 300"}]})
@@ -177,7 +177,7 @@ async def test_a_subcontract_price_is_the_newest_approved_contract_for_the_match
     out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
     (it,) = out["items"]
     assert (it["table"], it["item"], it["rate"], it["basis"], it["lines"]) == ("subcontract_items", "concrete 300", 500.0, "last", ["1", "2"])
-    assert "contract price" in it["flags"] and "contract price is old" in it["flags"] and it["doc_count"] == 1  # no age limit, but the old contract is flagged
+    assert it["flags"] == ["contract price"] and it["doc_count"] == 1  # a recent contract; the age limit applies to contracts too (M-44)
     sent = con.calls[0].request.url.params
     assert "Approved" in sent["filters"] and "concrete 300" in sent["filters"] and con.calls[0].request.headers["cookie"] == SVC
     assert "CONTRACT-LEAK" not in json.dumps(out) and "450" not in json.dumps(out)
@@ -185,6 +185,23 @@ async def test_a_subcontract_price_is_the_newest_approved_contract_for_the_match
     it["basis"] = "lowest"
     await client.patch(f"/api/v1/runs/{rid}/output", headers=t5["csrf"], json={"output": out})
     assert (await client.get(f"/api/v1/runs/{rid}")).json()["output"]["items"][0]["rate"] == 450.0
+
+
+async def test_a_contract_older_than_the_age_limit_is_not_a_price(client, dbs, t5):
+    items_api([])
+    purchases([])
+    con = contracts([("CONTRACT-LEAK-2", 400, "concrete 300", 500.0)])
+    run = Run(agent_id=(await dbs.execute(select(Agent).where(Agent.slug == "tender.breakdown_engineer"))).scalar_one().id, department_id=t5["agent"].department_id, user_id=t5["user"].id,
+              status="completed", output={"answer": "x", "templates": [], "no_template": [], "material_gaps": [], "warnings": [],
+                                          "lines": [{"boq_item_no": "1", "template": "concrete 300"}, {"boq_item_no": "2", "template": "concrete 300"}]})
+    dbs.add(run)
+    await dbs.commit()
+    respx.get(f"{ERP}/api/resource/Work%20Item%20Template%20V2/concrete%20300").mock(return_value=httpx.Response(200, json={"data": {"material_items": [], "labor_items": [], "subcontract_items": [], "equipment_items": []}}))
+    rid = await start(client, t5, data={"breakdown_run": str(run.id)})
+    out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
+    (it,) = out["items"]
+    assert (it["table"], it["item"], it["rate"], it["doc_count"]) == ("subcontract_items", "concrete 300", None, 0)
+    assert "no recent price" in it["flags"] and "CONTRACT-LEAK" not in json.dumps(out) and "500" not in json.dumps(out)
 
 
 async def test_no_history_gets_a_similar_item_chosen_by_the_model_but_priced_by_code(client, dbs, t5):

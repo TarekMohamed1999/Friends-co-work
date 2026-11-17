@@ -7,7 +7,7 @@ are kept in `run_private`, which no API reads, and are used only to recompute th
 
 Prices come from the company's own documents, by code, company-wide (M-45), up to the maximum age (M-41); older prices are not used and not shown
 (M-57). Currency is converted at today's ERP rate, which the engineer confirms (M-44); units by the Item's UOM conversions. The default price is the
-average; the engineer may switch a line to the last or the lowest, or type a rate. The unit price of the newest Approved Subcontractor Contract line
+average; the engineer may switch a line to the last or the lowest, or type a rate. The unit price of the newest recent Approved Subcontractor Contract line
 for a matched template is the price for the subcontract part (M-55). For an item with no history the model may suggest a similar ERP Item from a
 shortlist (it sees item names only, never a price)."""
 
@@ -301,13 +301,14 @@ class Pricing(AgentDefinition):
             items.append(ItemPrice(table=table, item=code, item_label=names.get(code) or info["name"] or w["label"], uom=info["stock_uom"], lines=w["lines"], basis=basis,
                                    rate=rate, doc_count=len(used), flags=pr.flags_for(docs, rate)))
         for tpl, nos in templates.items():
-            cdocs = [dict(d, age_days=pr.age_days(pr.parse_date(d["date"]), today), old=False, rate_base=d["rate"], converted_currency=False, converted_unit=False, unconvertible=False)
-                     for d in contracts.get(tpl, [])]
+            cdocs = []
+            for d in contracts.get(tpl, []):
+                age = pr.age_days(pr.parse_date(d["date"]), today)
+                cdocs.append(dict(d, age_days=age, old=age is None or age > max_age, rate_base=d["rate"], converted_currency=False, converted_unit=False, unconvertible=False))
             if not cdocs:
                 continue
-            rate, used = pr.pick_rate(cdocs, "last")  # the newest Approved contract (M-55)
-            newest_age = cdocs[0]["age_days"]
-            flags = ["contract price"] + (["contract price is old"] if newest_age is None or newest_age > max_age else [])
+            rate, used = pr.pick_rate(cdocs, "last")  # the newest Approved contract within the age limit (M-55, M-59)
+            flags = ["contract price"] + [f for f in pr.flags_for(cdocs, rate) if f in ("no recent price",)]
             private_docs[key_of("subcontract_items", tpl)] = cdocs
             items.append(ItemPrice(table="subcontract_items", item=tpl, item_label=tpl, uom=cdocs[0].get("uom"), lines=nos, basis="last", rate=rate, doc_count=len(used), flags=flags))
 
