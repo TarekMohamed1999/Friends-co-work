@@ -128,3 +128,24 @@ async def test_it_needs_input_and_has_no_write_tools(client, dbs, t3):
     await runs.execute(uuid.UUID(rid), token)
     snap = (await client.get(f"/api/v1/runs/{rid}")).json()
     assert snap["status"] == "failed" and "paste" in snap["error"]["message"].lower()
+
+
+async def test_an_edit_runs_the_hard_checks_again(client, dbs, t3):
+    respx.post(LLM).mock(side_effect=fake_model([]))
+    t3["templates"].clear()
+    rid, token = await start(client, t3, [L1, L2, L3])
+    await runs.execute(uuid.UUID(rid), token)
+    out = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
+    assert [x["blocked"] for x in out["lines"]] == [False, False, True]
+    out["lines"][0]["approved"] = True
+    out["lines"][2]["template_name"] = "حفر للاساسات 100 م3"  # the engineer fixed the number
+    out["lines"][2]["description"] = "حفر للاساسات 100 م3"
+    out["lines"][2]["approved"] = True
+    r = await client.patch(f"/api/v1/runs/{rid}/output", headers=t3["csrf"], json={"output": out})
+    assert r.status_code == 200 and r.json()["version"] == 2
+    new = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]["lines"]
+    assert [x["blocked"] for x in new] == [False, False, False] and new[2]["problems"] == [] and [x["approved"] for x in new] == [True, False, True]
+    out["lines"][0]["template_name"] += " 77"
+    await client.patch(f"/api/v1/runs/{rid}/output", headers=t3["csrf"], json={"output": out})
+    last = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]["lines"][0]
+    assert last["blocked"] and last["approved"] is False

@@ -141,6 +141,18 @@ class ItemSummariser(AgentDefinition):
     def step_label(self, ctx) -> str:
         return "Writing template titles"
 
+    def after_edit(self, output: dict) -> dict:
+        """The engineer edited titles: the hard checks run again, so a fixed title is no longer blocked and a broken one is."""
+        for ln in output["lines"]:
+            src = ln["source_text"]
+            ln["template_name"] = rules.title_digits(ln["template_name"].strip())
+            ln["problems"] = rules.check(ln["template_name"], src) + rules.check_description(ln["description"], src) if ln["template_name"] else ["empty title"]
+            ln["numbers"] = sorted(rules.numbers(ln["template_name"]))
+            ln["blocked"] = bool(ln["problems"]) and ln["decision"] == "new"
+            if ln["blocked"]:
+                ln["approved"] = False  # a line with a failing check cannot stay approved
+        return output
+
     # ---- the model step ----------------------------------------------------
     def _instructions(self, uoms: list[str], categories: list[str]) -> str:
         return (INSTRUCTIONS_HEAD + "\n\n" + rules.rules_text() + "\n\n"

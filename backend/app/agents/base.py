@@ -49,6 +49,10 @@ class AgentDefinition:
         """Code-driven agents (T1 on spreadsheets): return the output. May raise RunPaused through ctx.ask_keyed."""
         raise NotImplementedError
 
+    def after_edit(self, output: dict) -> dict:
+        """Code checks run again on an output the user edited (e.g. title rules). May not call a model."""
+        return output
+
     def postprocess(self, output: dict, prepared: list) -> dict:
         """Code checks on the validated output (e.g. evidence). May add fields; may not call a model."""
         return output

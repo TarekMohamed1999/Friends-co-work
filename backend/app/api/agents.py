@@ -27,6 +27,7 @@ async def agent_page(slug: str, agent: Agent = Depends(require_grant("run")), us
         "can_run": True,  # the dependency already required the Run grant
         "can_approve": await authz.can(db, user, agent, "approve"),
         "is_enabled": agent.is_enabled,
+        "can_correct": bool(getattr(registry.get(agent.slug), "can_correct", False)),
         "inputs": registry.get(agent.slug).input_fields if registry.get(agent.slug) else [],
         "limits": {"max_mb": values["upload.max_mb"], "max_pages": values["upload.max_pages"], "types": values["upload.types"]},
     }
