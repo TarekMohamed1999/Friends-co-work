@@ -1,6 +1,6 @@
 # Agent Spec: Tender — T5 BOQ pricing agent
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft, **pricing rules settled (Q19, M-41, M-44, M-45); blocked only on a new ERP method for writing Tender rates (Q18 answered, M-29)** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54), **pricing rules settled (Q19, M-41, M-44, M-45); blocked only on a new ERP method for writing Tender rates (Q18 answered, M-29)** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
 
 ## 1. Purpose
 

@@ -1,6 +1,6 @@
 # Technical Design: Friends Co-worker — Sprint 2: Tender agents
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft for approval
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54)
 
 > Part of: [02 BRD & PRD](02-brd-prd.md) · Problem: [04 Problem Definition, Sprint 2](04-problem-definition-sprint-2.md) · Platform: [03 Technical Design, Sprint 1](03-technical-design-sprint-1.md) · Agent specs: [agents/](agents/)
 

@@ -2,12 +2,12 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 1 (definition day; documents and decisions only, no code changed) · **Code:** Sprint 1 as committed (`backend/` 135 tests, `frontend/` 35 tests), served at http://localhost:8200.
+**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 1 (definition day; documents approved by Tarek, M-54; no code changed) · **Code:** Sprint 1 as committed (`backend/` 135 tests, `frontend/` 35 tests), served at http://localhost:8200.
 
 ## Where we are
 
 - Sprint 1 is built and committed. Tarek's browser click-through and the Docker package test (Q1) are still open (step 4 below).
-- **Sprint 2 day 1 is done.** Documents, all **drafts awaiting Tarek's approval**: [04 problem definition](docs/04-problem-definition-sprint-2.md), [05 technical design](docs/05-technical-design-sprint-2.md) (see its "Changes after review" note), [agent specs T1–T6](docs/agents/), [ERP method spec](docs/erp/01-update-tender-resource-rates.md). BRD is **v1.10**.
+- **Sprint 2 day 1 is done.** Documents, all **approved by Tarek (M-54)**: [04 problem definition](docs/04-problem-definition-sprint-2.md), [05 technical design](docs/05-technical-design-sprint-2.md) (see its "Changes after review" note), [agent specs T1–T6](docs/agents/), [ERP method spec](docs/erp/01-update-tender-resource-rates.md). BRD is **v1.10**.
 - **The six agent specs were reviewed with Tarek one by one.** Decisions M-19 to M-53 are in `memory.md`. In short:
   - **T1 parser:** sub-items are separate lines with `parent_text`; one question per unmatched unit; ignore and warn on price columns (client BOQs have no rates); PDF and scans in scope, uncertain quantities flagged.
   - **T2 breakdown:** asks when several templates fit; may suggest from model knowledge, including tools and equipment; small tools and consumables go under materials; the engineer can add, edit and remove breakdown lines.
@@ -20,7 +20,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 ## Next steps
 
-1. **Tarek:** review docs 04, 05, the six agent specs and the ERP method spec; approve or comment.
+1. ~~Tarek reviews and approves the documents~~ done (M-54).
 2. **Tarek, before day 2:** answer **Q24** (reuse the hub's code as the base for T1–T3; I propose yes). **Q25** (cost per BOQ line) can wait for the first full run. Send golden-set BOQs with the engineer-approved result, including text PDFs and scans.
 3. **ERP developer:** build `update_tender_resource_rates` from the spec, or tell me who does. T5 writes nothing to the Tender until it exists.
 4. **Day 2 (the approved design is the plan, M-11):** first hour S11, S12, S15 (SDK stop and resume, a Tender-only ERP user, the parser port reproduces the hub's result); then migration 0003, the engine split with pause and resume, the answer API and question card, the parser port, T1 and the golden-set runner, and the model comparison on the golden set.

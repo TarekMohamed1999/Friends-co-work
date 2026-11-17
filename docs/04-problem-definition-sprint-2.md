@@ -1,6 +1,6 @@
 # Problem Definition: Friends Co-worker — Sprint 2: Tender agents
 
-Nov 17, 2026 · Tarek Mohamed
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54)
 
 > Part of: [02 BRD & PRD](02-brd-prd.md) · Previous: [01 Sprint 1](01-problem-definition-sprint-1.md) · Next: [05 Technical Design, Sprint 2](05-technical-design-sprint-2.md) · Agent specs: [agents/](agents/)
 

@@ -1,6 +1,6 @@
 # ERP method spec: `update_tender_resource_rates`
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft for the ERP developer · Needed by: the Tender pricing agent (T5), [agent spec](../agents/tender-pricing.md), decision M-29 · App: `contracting`, external API v1
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54), for the ERP developer · Needed by: the Tender pricing agent (T5), [agent spec](../agents/tender-pricing.md), decision M-29 · App: `contracting`, external API v1
 
 ## 1. Why
 

@@ -1,6 +1,6 @@
 # Agent Spec: Tender — T4 Template pusher
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft, **being redesigned as a button on T3's results (M-33)** · Slug `tender.template_pusher` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54), **a button on the template results screen, not an agent (M-33, M-34)** · Slug `tender.template_pusher` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
 
 ## 1. Purpose
 
