@@ -53,6 +53,8 @@ It has no write tools. Creation of templates and items is T4's job after approva
 
 ## 7. Human approval points
 
+**The engineer can add lines to a proposed template's breakdown** (M-35): in any of the four parts (materials, labour, subcontract, equipment) they add a line by picking an ERP Item and entering the quantity per unit, and they can edit or remove any suggested line. An added line is labelled "added by the engineer"; its rate is 0. A material that has no Item in the ERP cannot be added (material Items belong to the stock department); a labour, subcontract or equipment line with no Item can be added as "create resource item" and is created on push. Each change is saved as a new version of the result (D19), so nothing is lost.
+
 One review table: each BOQ line beside its matched template (title, unit, description, confidence, reason) or its proposed breakdown with a source label on every line. The engineer can change a match from the alternatives, edit quantities, and mark a line "no template needed". T2 itself writes nothing; the **Push** and **Push approved** buttons on this screen run the pusher (M-33, M-34) and create templates only after the engineer confirms.
 
 ## 8. Model selection
@@ -92,6 +94,7 @@ Quality tab: edit rate per agent; a spike in "none" or in edited matches after a
 - [ ] At least 95% accuracy on the golden set; false match rate under 2%.
 - [ ] Never proposes a template that is not in the ERP.
 - [ ] Every breakdown line has a source label; model-knowledge lines are visibly marked.
+- [ ] The engineer can add, edit and remove breakdown lines of a proposed template before pushing; the pushed template matches what the engineer saved.
 - [ ] When more than one template is plausible, it asks and uses the answer; it never picks silently.
 - [ ] No ERP write by this agent (test with a zero-POST assertion).
 
