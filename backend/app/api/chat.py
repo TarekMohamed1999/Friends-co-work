@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.departments.tender.chat import MAX_HISTORY, _runnable_agents
+from app.agents.departments.tender.chat import MAX_HISTORY, _runnable_agents, agents_overview, runs_overview
 from app.api.deps import current_user, department_or_404, err
 from app.core import queue
 from app.core.config import get_config
@@ -76,7 +76,8 @@ async def send(slug: str, request: Request, user: User = Depends(current_user), 
     upload = form.get("file")
     uploads = {"file": upload} if upload is not None and hasattr(upload, "read") and getattr(upload, "filename", "") else {}
     try:
-        run = await runs.create(db, user, orch, {"message": text, "history": history}, uploads)
+        context = {"agents": await agents_overview(db, user, dept.id, user.language), "runs": await runs_overview(db, user.id, dept.id)}  # gathered by code, so routing never depends on the model choosing to call a tool
+        run = await runs.create(db, user, orch, {"message": text, "history": history, "context": context}, uploads)
     except intake.IntakeError as e:
         raise err(e.status, e.type, e.message) from None
     run.conversation_id = conv.id

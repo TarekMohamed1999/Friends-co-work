@@ -173,3 +173,14 @@ def test_the_chat_has_no_erp_methods_and_does_not_read_files_into_its_prompt():
     d = TenderChat()
     assert not d.erp_read_methods and not d.erp_write_methods and not d.write_tools and d.reads_files is False
     assert registry.get("tender.orchestrator").kind == "orchestrator"
+
+
+async def test_the_model_gets_the_agents_and_recent_runs_in_the_message_so_it_need_not_call_a_tool_to_answer(client, dbs, chat):
+    agent = (await dbs.execute(select(Agent).where(Agent.slug == "tender.boq_to_tender"))).scalar_one()
+    dbs.add(Run(agent_id=agent.id, department_id=agent.department_id, user_id=chat["user"].id, status="completed", summary="BOQ to Tender · 12 lines"))
+    await dbs.commit()
+    llm = respx.post(LLM).mock(side_effect=[completion({"content": json.dumps({"answer": "Your last run was BOQ to Tender."})})])
+    await turn(client, chat, "what was my last run?")
+    sent = json.dumps(json.loads(llm.calls[0].request.content), ensure_ascii=False)
+    assert "What you can use now" in sent and "BOQ to Tender · 12 lines" in sent and "BOQ breakdown engineer" in sent
+    assert "Never answer" in sent and "cannot look anything up in the ERP" in sent
