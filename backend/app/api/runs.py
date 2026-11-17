@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import registry
-from app.api.deps import current_user, err, require_grant
+from app.api.deps import current_session, current_user, err, require_grant
 from app.core import db as cwdb
 from app.core import queue
 from app.core.config import get_config
@@ -308,3 +308,15 @@ async def edit_output(run_id: str, body: OutputBody, user: User = Depends(curren
     await db.commit()
     await run_events.publish(run.id, "output.version")
     return {"version": version}
+
+
+@router.post("/runs/{run_id}/package/approve")
+async def approve_package(run_id: str, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+    """Approve all of a run's package proposals in order; stops at the first failure and reports what ran (flow 4.3)."""
+    from app.services import proposals
+    try:
+        return await proposals.approve_package(db, user, s.sid, uuid.UUID(run_id))
+    except ValueError:
+        raise err(404, "NotFound", "Package not found") from None
+    except proposals.ProposalError as e:
+        raise err(e.status, e.type, e.message) from None
