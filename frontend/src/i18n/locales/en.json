@@ -9,7 +9,8 @@
     "loadError": "This page could not be loaded. Try again in a moment.",
     "network": "Cannot reach the server. Check your connection and try again.",
     "forbidden": "You do not have permission to do this.",
-    "serverError": "Something went wrong on our side. Please try again."
+    "serverError": "Something went wrong on our side. Please try again.",
+    "cancel": "Cancel"
   },
   "auth": {
     "welcome": "Welcome back",
@@ -121,6 +122,25 @@
       "history": "Questions and answers",
       "expired": "No answer was given in time",
       "purged": "Deleted after the retention period"
+    },
+    "chat": {
+      "title": "Chat with the agent",
+      "empty": "If something in the result is wrong, tell the agent here. It answers again and shows a new version; the earlier version stays readable.",
+      "label": "What is wrong?",
+      "send": "Send",
+      "working": "The agent is working on your correction…",
+      "madeVersion": "Led to version {{n}}"
+    },
+    "version": {
+      "label": "Version",
+      "option": "Version {{n}} ({{reason}})",
+      "readOnly": "You are reading version {{n}}. It cannot be changed; choose the latest version to work on.",
+      "reason": {
+        "first": "first answer",
+        "correction": "after your correction",
+        "answer": "after your answer",
+        "edit": "your edit"
+      }
     }
   },
   "run": {
@@ -390,5 +410,31 @@
       "part": "part",
       "title": "heading"
     }
+  },
+  "templates": {
+    "selectAll": "Approve all without flags",
+    "save": "Save changes",
+    "saveFirst": "Save your changes before pushing.",
+    "pushApproved": "Push approved ({{count}})",
+    "push": "Push",
+    "approve": "Approve",
+    "approveLine": "Approve line {{no}}",
+    "source": "BOQ text",
+    "title": "Template title",
+    "titleOf": "Template title for line {{no}}",
+    "reuse": "Reuse the existing template: {{name}}",
+    "breakdown": "{{count}} breakdown lines",
+    "noneReady": "No line is ready to push yet. Fix the flagged titles first.",
+    "created": "{{count}} templates created in the ERP",
+    "alreadyDone": "{{count}} already created earlier",
+    "stopped": "Stopped: {{message}}. {{count}} not yet created; fix it and push again.",
+    "confirmTitle": "Create these templates in the ERP?",
+    "confirmText": "Confirming is your approval. Nothing is created before you confirm, and nothing is created twice.",
+    "willCreate": "Will be created",
+    "blocked": "Cannot be pushed",
+    "withLines": "{{count}} breakdown lines at rate 0",
+    "nameOnly": "name only",
+    "skippedReuse": "{{count}} lines reuse an existing template and need nothing",
+    "confirm": "Create {{count}} templates"
   }
 }

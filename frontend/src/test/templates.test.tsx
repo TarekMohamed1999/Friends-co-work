@@ -1,0 +1,112 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { RunSnapshot, TitleLine, TitleOutput } from '@/api/types'
+import { RunChat, VersionPicker } from '@/components/chat'
+import { TitleResult } from '@/components/templates'
+import { renderWith } from './helpers'
+
+const line = (no: string, over: Partial<TitleLine> = {}): TitleLine => ({
+  boq_item_no: no, source_text: `بند ${no}`, template_name: `عنوان ${no}`, description: 'وصف', uom: 'Cubic Meter', category: null, numbers: [], problems: [], hints: [],
+  blocked: false, duplicates: [], decision: 'new', existing_template: null, approved: false, breakdown: [], ...over,
+})
+const out = (lines: TitleLine[]): TitleOutput => ({ answer: 'x', lines, warnings: [] })
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+afterEach(() => vi.unstubAllGlobals())
+
+describe('TitleResult', () => {
+  it('a line with a failing check cannot be approved or pushed and shows why', () => {
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1'), line('2', { blocked: true, problems: ['numbers not in the BOQ text: 999'] })])} />)
+    expect(screen.getByText('numbers not in the BOQ text: 999')).toBeInTheDocument()
+    expect(screen.getByLabelText('Approve line 2')).toBeDisabled()
+    const pushes = screen.getAllByRole('button', { name: 'Push' })
+    expect(pushes[0]).toBeEnabled()
+    expect(pushes[1]).toBeDisabled()
+  })
+  it('approve all without flags ticks only clean lines, and saving makes a new version before pushing is possible', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(200, { version: 2 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const saved = vi.fn()
+    renderWith(<TitleResult runId="r1" readOnly={false} onSaved={saved} output={out([line('1'), line('2', { hints: ['words not in the BOQ text: x'] }), line('3', { decision: 'reuse', existing_template: 'T' })])} />)
+    expect(screen.getByRole('button', { name: 'Push approved (0)' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve all without flags' }))
+    expect(screen.getByLabelText('Approve line 1')).toBeChecked()
+    expect(screen.getByLabelText('Approve line 2')).not.toBeChecked() // it has a hint to read first
+    expect(screen.getByRole('button', { name: /Push approved/ })).toBeDisabled() // unsaved
+    expect(screen.getByText('Save your changes before pushing.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/runs/r1/output')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).output.lines[0].approved).toBe(true)
+  })
+  it('Push opens a confirmation with exactly what will be created, and confirming sends confirmed:true', async () => {
+    const plan = { create: [{ key: '1', title: 'عنوان 1', uom: 'Cubic Meter', category: null, lines: 2 }], blocked: [], done: [], skipped: [] }
+    const fetchMock = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/push/preview') ? json(200, plan) : json(200, { executed: [{ id: 'p1', result_doctype: 'X', result_name: 'عنوان 1' }], failed: null, remaining: 0, plan })))
+    vi.stubGlobal('fetch', fetchMock)
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1', { approved: true })])} />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Push' })[0])
+    expect(await screen.findByText('Create these templates in the ERP?')).toBeInTheDocument()
+    expect(await screen.findByText('2 breakdown lines at rate 0', { exact: false })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.every((c) => !String(c[0]).endsWith('/push'))).toBe(true) // nothing created yet
+    fireEvent.click(screen.getByRole('button', { name: 'Create 1 templates' }))
+    await waitFor(() => expect(screen.getByText('1 templates created in the ERP')).toBeInTheDocument())
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/push'))!
+    expect(JSON.parse(call[1].body)).toEqual({ numbers: ['1'], approved: false, confirmed: true })
+  })
+  it('the confirmation cannot be confirmed while a template is blocked', async () => {
+    const plan = { create: [], blocked: [{ key: '1', title: 'x', uom: null, category: null, lines: 1, reasons: ['breakdown line 1: no ERP item code (enter an existing item)'] }], done: [], skipped: [] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, plan)))
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1', { approved: true })])} />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Push' })[0])
+    expect(await screen.findByText(/no ERP item code/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Create/ })).toBeDisabled()
+  })
+  it('an older version is read only', () => {
+    renderWith(<TitleResult runId="r1" readOnly output={out([line('1')])} />)
+    expect(screen.queryByRole('button', { name: 'Push' })).toBeNull()
+    expect(screen.getByLabelText('Approve line 1')).toBeDisabled()
+  })
+  it('renders in Arabic', () => {
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1')])} />, { language: 'ar' })
+    expect(screen.getByText('عنوان القالب')).toBeInTheDocument()
+  })
+})
+
+const run = (over: Partial<RunSnapshot> = {}): RunSnapshot => ({
+  id: 'r1', status: 'completed', summary: '', output: null, error: null, cost_usd: 0, model_id: null, steps: [], plan: [], proposals: [], messages: [], version: 1,
+  versions: [{ version: 1, reason: 'first' }], ...over,
+})
+
+describe('RunChat and VersionPicker', () => {
+  it('sends a correction and shows the thread with the version it led to', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(202, { id: 'r1', status: 'queued' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const sent = vi.fn()
+    renderWith(<RunChat run={run({ messages: [{ role: 'user', kind: 'correction', content: 'It is 14', output_version: 2, created_at: '' }] })} canCorrect onSent={sent} />)
+    expect(screen.getByText('It is 14')).toBeInTheDocument()
+    expect(screen.getByText('Led to version 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('What is wrong?'), { target: { value: ' fix it ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/runs/r1/messages')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ content: 'fix it' })
+  })
+  it('has no input while the run is working or when corrections are not allowed', () => {
+    const { unmount } = renderWith(<RunChat run={run({ status: 'running' })} canCorrect />)
+    expect(screen.queryByLabelText('What is wrong?')).toBeNull()
+    unmount()
+    renderWith(<RunChat run={run()} canCorrect={false} />)
+    expect(screen.queryByLabelText('What is wrong?')).toBeNull()
+  })
+  it('lets the user pick a version only when there are several', () => {
+    const change = vi.fn()
+    const { unmount } = renderWith(<VersionPicker versions={[{ version: 1, reason: 'first' }]} value={1} onChange={change} />)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    unmount()
+    renderWith(<VersionPicker versions={[{ version: 1, reason: 'first' }, { version: 2, reason: 'correction' }]} value={2} onChange={change} />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } })
+    expect(change).toHaveBeenCalledWith(1)
+  })
+})

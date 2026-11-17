@@ -59,6 +59,7 @@ export interface AgentPage {
   can_run: boolean
   can_approve: boolean
   is_enabled: boolean
+  can_correct?: boolean
   inputs: AgentInputField[]
   limits: { max_mb: number; max_pages: number; types: string[] }
 }
@@ -156,13 +157,66 @@ export interface BoqOutput {
   units: { text: string; uom: string | null; how: 'matched' | 'asked' | 'none'; lines: number }[]
   warnings: { type: string; message: string }[]
 }
+export interface BreakdownLine {
+  table: 'material_items' | 'labor_items' | 'subcontract_items' | 'equipment_items'
+  item: string | null
+  item_label: string
+  qty_per_unit: number
+  source: string
+}
+/** One proposed Work Item Template (T3, with T2's breakdown from day 4). */
+export interface TitleLine {
+  boq_item_no: string
+  source_text: string
+  template_name: string
+  description: string
+  uom: string | null
+  category: string | null
+  numbers: string[]
+  problems: string[] // hard checks: the line cannot be approved until they are gone
+  hints: string[]
+  blocked: boolean
+  duplicates: string[]
+  decision: 'new' | 'reuse'
+  existing_template: string | null
+  approved: boolean
+  breakdown: BreakdownLine[]
+}
+export interface TitleOutput {
+  answer: string
+  lines: TitleLine[]
+  warnings: { type: string; message: string }[]
+}
+export const isTitleOutput = (o: unknown): o is TitleOutput =>
+  !!o && Array.isArray((o as TitleOutput).lines) && (o as TitleOutput).lines.length > 0 && 'template_name' in (o as TitleOutput).lines[0]
+
+export interface RunMessage {
+  role: 'user' | 'agent'
+  kind: 'message' | 'correction' | 'question' | 'answer'
+  content: string | null
+  output_version: number | null
+  created_at: string
+}
+export interface PushItem { key: string; title: string; uom: string | null; category: string | null; lines: number; reasons?: string[]; reuse?: string }
+export interface PushPlan { create: PushItem[]; blocked: PushItem[]; done: PushItem[]; skipped: PushItem[] }
+export interface PushResult {
+  executed: { id: string; result_doctype: string | null; result_name: string | null }[]
+  failed: { id: string; type: string; message: string } | null
+  remaining: number
+  plan: PushPlan
+}
+/** An agent's result: the common fields, and whatever lines it carries (BOQ lines from T1, template titles from T3). */
+export type RunOutput = { answer?: string; facts?: Fact[]; not_found?: string[]; lines?: unknown[] } & Record<string, unknown>
 export interface RunSnapshot {
   id: string
   status: RunStatus
   question?: RunQuestion | null // the open question, when the run is waiting for the user
   questions?: RunQuestion[]
+  version?: number | null
+  versions?: { version: number; reason: string }[]
+  messages?: RunMessage[]
   summary: string
-  output: { answer?: string; facts?: Fact[]; not_found?: string[] } & Partial<BoqOutput> | null
+  output: RunOutput | null
   error: { type: string; message: string } | null
   cost_usd: number
   model_id: string | null

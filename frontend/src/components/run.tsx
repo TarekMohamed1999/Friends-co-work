@@ -1,9 +1,10 @@
 import { Bot, CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { BoqOutput, Fact, RunSnapshot } from '@/api/types'
+import { isTitleOutput, type BoqOutput, type Fact, type RunOutput, type RunSnapshot, type TitleOutput } from '@/api/types'
 import { BoqResult } from '@/components/boq'
 import { RunFeedback } from '@/components/RunFeedback'
+import { TitleResult } from '@/components/templates'
 import { ProposalCard } from '@/components/proposals'
 import { EmptyState, ErrorNote } from '@/components/states'
 import { cn } from '@/lib/utils'
@@ -33,17 +34,19 @@ export function EvidenceValue({ fact }: { fact: Fact }) {
 }
 
 /** The review panel: the answer with evidence, what was not found, and the drafts waiting for approval. */
-export function RunResult({ run }: { run: RunSnapshot | null }) {
+export function RunResult({ run, output, readOnly = false, onChanged }: { run: RunSnapshot | null; output?: RunOutput | null; readOnly?: boolean; onChanged?: () => void }) {
   const { t } = useTranslation()
   if (!run) return <EmptyState icon={Bot} title={t('agent.reviewEmptyTitle')} text={t('agent.reviewEmptyText')} className="py-10" />
   if (run.error && run.status !== 'cancelled') return <ErrorNote message={run.error.message} />
   if (run.status === 'cancelled') return <p className="text-sm text-muted-foreground">{t('run.cancelled')}</p>
-  if (!run.output) return <p className="text-sm text-muted-foreground">{t('run.working')}</p>
-  const { answer, facts = [], not_found = [] } = run.output
+  const out = output ?? run.output
+  if (!out) return <p className="text-sm text-muted-foreground">{t('run.working')}</p>
+  const { answer, facts = [], not_found = [] } = out
   return (
     <div className="flex flex-col gap-5">
       <p className="text-base leading-relaxed" dir="auto">{answer}</p>
-      {run.output.lines && <BoqResult output={run.output as BoqOutput} />}
+      {isTitleOutput(out) ? <TitleResult runId={run.id} output={out as TitleOutput} readOnly={readOnly || run.status === 'queued' || run.status === 'running'} onSaved={onChanged} />
+        : out.lines ? <BoqResult output={out as unknown as BoqOutput} /> : null}
       {facts.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('run.facts')}</h3>

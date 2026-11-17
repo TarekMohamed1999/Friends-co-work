@@ -5,7 +5,7 @@ import { RUN_DONE, type RunSnapshot } from '@/api/types'
 
 /** Live state of a run over server-sent events. Every event carries the full state, so a reload or a
  * dropped connection just reconnects (and falls back to one plain read) without losing anything. */
-export function useRunStream(runId: string | null): RunSnapshot | null {
+export function useRunStream(runId: string | null, nonce = 0): RunSnapshot | null {
   const [run, setRun] = useState<RunSnapshot | null>(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -41,7 +41,7 @@ export function useRunStream(runId: string | null): RunSnapshot | null {
       es.close()
       if (timer) clearTimeout(timer)
     }
-  }, [runId, attempt])
+  }, [runId, attempt, nonce])
 
   return run
 }
