@@ -32,9 +32,9 @@ Price each breakdown line from the company's own purchase history and show the s
 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
-| 1 | Fetch history | Code | **Price sources (M-41):** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part. Each price shows its source type |
-| 2 | Convert | Code | Currency to company currency by the ERP's rates; unit by Item UOM conversions; both flagged |
-| 3 | Pick the rate | Code | By the configured rule (last, lowest, average); alternatives kept |
+| 1 | Fetch history | Code | **Price sources (M-41):** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
+| 2 | Convert | Code, then human | Currency to company currency at **today's ERP exchange rate, shown to the engineer, who confirms it** (or edits it) before prices are final (M-44); unit by Item UOM conversions; both flagged |
+| 3 | Pick the rate | Code | **Default: the average** of the prices within the age limit; the engineer can switch each line to the last or the lowest price (M-44); alternatives kept |
 | 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
 | 5 | Flag | Code | No history, old price, large spread between alternatives |
 | 6 | Ask when needed | Human | For example two plausible suppliers with prices far apart (FR-AGT-11) |
@@ -74,7 +74,7 @@ Preamble plus: choose only from the shortlist; do not output a number as a price
 | Failure | Detection | Behaviour |
 | --- | --- | --- |
 | No price history | Empty result | Flag "no history"; no rate invented |
-| Price older than 2 months | Age check | Not used as the price (M-41); the line is flagged "no recent price" with two optional actions for the engineer: **Search the internet** and **Use a price list** (M-42) |
+| Price older than 2 months | Age check | Not used as the price (M-41); **shown as a reference marked "old"** (M-44); the line is flagged "no recent price" with two optional actions for the engineer: **Search the internet** and **Use a price list** (M-42) |
 | Web search returns nothing usable | Empty or low-confidence result | The line stays "no recent price"; nothing is invented |
 | Uploaded price list unreadable or a row has no ERP Item | Parse or item match fails | The row is listed as "needs an item code" and is not used until the engineer enters one |
 | Currency rate missing | ERP lookup | Line flagged "cannot convert", excluded |
