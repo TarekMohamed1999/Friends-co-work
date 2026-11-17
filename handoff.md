@@ -2,7 +2,7 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 4 (plus the pricing reader change) · **Code:** `backend/` 244 tests, `frontend/` 64 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-17 · **Phase:** Sprint 2, end of day 4 (plus the pricing reader change) · **Code:** `backend/` 253 tests, `frontend/` 67 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
 
@@ -16,6 +16,10 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
   - **BOQ review screen** with breakdown editor, per-line approval, Push approved and Add all, and the price view.
 - **Not done:** T1's PDF and scan path and the vision comparison (**another Claude session builds it**, files `pdf_tables.py`, `boq_sheet.py`, `boq_parser.py`, `ocr*`); T5's Subcontractor Contract reference; T6 pipeline and chat; golden-set report; user guide; the **browser check** of all new pages (Claude's browser cannot reach this VM). Tarek can try http://192.168.1.95:8200: agents Tender → BOQ breakdown engineer (paste lines; enabled for `cw-test@friends.test`) and BOQ pricing.
 - **Dev data:** agents `tender.boq_parser`, `tender.item_summariser`, `tender.breakdown_engineer` and `tender.pricing` are enabled on the dev database with model `deepseek/deepseek-v4.1-flash-1017`; `cw-test@friends.test` has grants on them and the Tender Engineer Civil role. Its password is only in an earlier session scratchpad.
+
+- **To-do list for every agent (M-60, done in code, not yet committed; server restarted on it Nov 17):** T1, T2, T3 and T5 now show a to-do list (the platform writes it; see doc 05 §16). Restart the server (`cw.sh`) and run a Tender agent to see it. Not checked in a browser.
+- **Department Runs tab (was a placeholder, done in code, not yet committed):** it now lists the department's recent runs (agent, status, summary, time; each opens the agent page on that run). `GET /runs` got a `department` filter and returns the agent names; child runs are hidden. Admins see everyone's runs, others only their own.
+- **Push feedback and the ERP item-group rule (M-61, done in code, not committed):** push status shows on each template; T2, the item picker and Push follow the ERP's Item Group rule per part (doc 05 §16). Runs made before this keep their wrong-group lines: Push now blocks them with the reason, and the engineer picks a fitting Item.
 
 ## Next steps
 
