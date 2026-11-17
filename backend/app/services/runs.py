@@ -194,24 +194,25 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     parts: list[dict] = []
     actx.fields = dict(p["fields"])
     actx.files = [(Path(f.storage_path), Path(f.storage_path).suffix[1:], f.filename or "document") for f in p["files"]]
-    async with actx.step("file_read", "Reading the uploaded file"):
-        for f in p["files"]:
-            prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))
-            actx.prepared.append(prepared)
-            parts.extend(intake.to_content(prepared, f.filename or "document"))
-            f.pages = prepared.pages
-    maker = cwdb.session_maker()
-    async with maker() as db:
-        for f in p["files"]:
-            await db.merge(f)
-        await db.commit()
+    if not defn.code_driven:  # a code-driven agent reads the file itself, so nothing is flattened for a model
+        async with actx.step("file_read", "Reading the uploaded file"):
+            for f in p["files"]:
+                prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))
+                actx.prepared.append(prepared)
+                parts.extend(intake.to_content(prepared, f.filename or "document"))
+                f.pages = prepared.pages
+        maker = cwdb.session_maker()
+        async with maker() as db:
+            for f in p["files"]:
+                await db.merge(f)
+            await db.commit()
 
     if defn.code_driven:  # no model loop: the agent's own code reads the file and may ask questions (a question replays the run)
-        try:
-            async with actx.step("other", "Reading the BOQ"):
+        async with actx.step("other", "Reading the BOQ"):
+            try:
                 actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
-        except RunPaused:
-            return None
+            except RunPaused:  # waiting for the user is not a failure: the step ends normally and the run resumes later
+                pass
         return None
     model = build_model(conn, p["model_id"], p["agent_timeout"])
     can_ask = bool(getattr(defn, "can_ask", False))

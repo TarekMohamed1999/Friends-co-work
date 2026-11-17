@@ -172,3 +172,12 @@ async def test_if_the_erp_unit_list_cannot_be_read_the_run_goes_on_and_says_so(c
     done = (await client.get(f"/api/v1/runs/{rid}")).json()
     assert done["status"] == "completed" and done["output"]["lines"][0]["uom"] == "Cubic Meter"  # first synonym, the ERP checks it later
     assert [w["type"] for w in done["output"]["warnings"]] == ["units_unverified"]
+
+
+async def test_a_paused_step_is_not_shown_as_failed_and_the_file_is_not_flattened_for_a_model(client, dbs, t1, tmp_path):
+    from app.models import RunStep
+    rows = [[None, "أولا : أعمال", None, None], [1, "بند", "حزمة", 1]]
+    rid, token = await start(client, t1, workbook(tmp_path, rows, header=("م", "بيان الاعمال", "الوحدة", "الكمية")))
+    await runs.execute(uuid.UUID(rid), token)
+    steps = (await dbs.execute(select(RunStep).where(RunStep.run_id == uuid.UUID(rid)).order_by(RunStep.seq))).scalars().all()
+    assert [(s.label, s.state) for s in steps] == [("Reading the BOQ", "done")]  # no "Reading the uploaded file": nothing goes to a model

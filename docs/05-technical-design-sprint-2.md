@@ -303,3 +303,30 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 - [ ] Tarek: answer Q24 (reuse the hub's code) and Q21 (model choice) before day 2; Q19 and the ERP method for Tender rates (Q18) before day 3.
 - [ ] Tarek: send golden-set BOQs with the engineer-approved result as they are ready.
 - [ ] Claude, day 2 first hour: S11, S12, S15, report before building on them.
+
+## 16. Build notes and staging results (updated during the sprint)
+
+### Staging results, Sprint 2 day 2 (Nov 17, 2026)
+
+| ID | Result |
+| --- | --- |
+| S11 | **Pass.** With `openai-agents` 0.24.0 a tool named in `tool_use_behavior={"stop_at_tool_names": [...]}` stops the run after the tool returns, also when the agent has a structured `output_type` (the final output is then the tool's text, so the engine checks for a pending question before validating output). `result.to_input_list()` is JSON-serialisable, keeps image parts, and plus a new user turn continues the run. Tested offline with the model HTTP calls mocked. Image size in `runs.state` (S17) is still unmeasured. |
+| S12 | **Pass, with one difference.** A user with `Projects User` and `Tender Engineer Civil` can call `list_work_item_templates`, `list_item_options`, `list_tenders` and create a template with `create_work_item_template_draft` and with `create_work_item_template` at rate 0, and get the expected replies. **The ERP `UOM` list is not readable by that role (403).** Creating a template also creates an Item named `WI-<template name>` in the ERP. The test records were deleted. The disposable test user `cw-test@friends.test` now also has the Tender Engineer Civil role and a new password (kept only in the session scratchpad). |
+| S15 | **Pass.** The ported parser reads the real sample workbook (sheet BOQ) into **83 lines whose item numbers equal the 83 keys of the hub's two saved model runs exactly**, with the two price columns found and ignored and `3.1.ب`, `3.1.ج`, `3.1.د` as separate lines with the parent text. |
+
+### Built on day 2
+
+- **Migration 0003** (applied on the dev database) and models: `run_questions` (with `key` and `answer_value`), `run_messages`, `run_outputs`, proposal `superseded` status, `package_run_id`, `position`, `depends_on`; settings `question.expiry_hours`, `pricing.*`, `ods` upload type; the purge clears the new payload columns.
+- **Engine** (`services/runs.py`): split into `_prepare`, `_run_model_loop`, `_finish`, with `resume` and `resume_run`. `ask_user` tool (agents with `can_ask`), `POST /runs/{id}/answer`, expiry of unanswered questions (reaper cron), snapshot carries `question` and `questions`. Bug found by the tests and fixed: step numbers restart on resume and collided.
+- **Code-driven agents:** an agent with `code_driven = True` implements `run_code(ctx)`; a question uses `ctx.ask_keyed(key, ...)`, which pauses the run, and the run **replays** from the start after the answer, finding its earlier answers by key. No saved model state is needed, and no file is flattened for a model.
+- **Parser port:** `agents/departments/tender/` (`sheets.py` reads XLSX, XLS, ODS and CSV; `boq_sheet.py`; `uom.py`; `text.py`). Bug found in the hub's code and fixed: a numeric cell `1.0` was read as 10 because the text normaliser turns a dot into a space.
+- **T1 BOQ parser** (`tender.boq_parser`): spreadsheets by code, **no model call and no cost**; asks which sheet when several look like a BOQ, and one question per distinct unit with no ERP match. PDFs and scans return a plain "not available yet" message.
+- **Frontend:** `QuestionCard`, answered-question history, and the `BoqResult` table (warnings, units, lines with their cells and parent text, skipped rows).
+- **Golden-set runner** `python -m app.eval tender.boq_parser <folder> [--baseline]`; today's only baseline is the parser's own result on the hub sample, labelled as not engineer-approved.
+- **Tests:** backend 178 (from 135), frontend 44 (from 35). Live check as the test user against the real ERP and the sample workbook: 83 lines, 2 questions answered, 7 seconds, cost $0.
+
+### Differences from the design above
+
+- **Unit list (C26):** the UOM list is not readable by Tender roles (S12), so T1 builds its list of known ERP units from the `uom` values of the ERP's own templates (paged, up to 3,000 templates). A unit the ERP has never used on a template is asked, never guessed. A permission for the Tender roles to read UOM (or a small read method) would give the complete list; this is for the ERP team to decide.
+- **T1 uses no model for spreadsheets**, so the planned comparison of DeepSeek variants for T1 has nothing to compare yet; it moves to day 3 with the PDF and scan path, where the model reads pages.
+- **Not done today:** PDF and scan reading, the model comparison, the browser check of the question card (the browser cannot reach this VM's localhost; components and the live API flow were tested instead).
