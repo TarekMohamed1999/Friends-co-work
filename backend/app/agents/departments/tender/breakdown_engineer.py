@@ -11,10 +11,12 @@ from pydantic import BaseModel
 from app.agents.base import AgentDefinition, localized
 from app.agents.context import AgentContext
 from app.agents.departments.tender import breakdown as bd
+from app.agents.departments.tender import item_rag
 from app.agents.departments.tender.erp_reads import V1, is_session_error, item_names, read_template_breakdown, read_templates
 from app.agents.departments.tender.item_map import map_item
 from app.agents.departments.tender.item_summariser import ItemSummariser, TitleLine, recheck
 from app.agents.departments.tender.matching import TemplateMatcher
+from app.agents.departments.tender.text import normalise_text
 from app.agents.departments.tender.title_rules import UOMS
 from app.agents.departments.tender.source_lines import SourceLine, lines_from_run, lines_from_text
 from app.agents.registry import register
@@ -72,7 +74,7 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-2"
+    prompt_version = "t2-3"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
@@ -208,12 +210,21 @@ class BreakdownEngineer(AgentDefinition):
                                       "source": f"similar template: {lend.template_name[:80]}"} for h in have]
             suggestions = await self._suggest(ctx, [(ln, copied.get(ln.no, [])) for ln in none_lines])
             breakdowns: dict[str, list[dict]] = {}
+            mapped = {(ln.no, k): await map_item(ctx.erp, s["item_name"], item_cache, s["table"]) for ln in none_lines for k, s in enumerate(suggestions.get(ln.no, []))}
+            wants: dict[str, item_rag.Want] = {}  # the suggestions no code or identical name settled go to retrieval against the real ERP items (M-63)
+            for ln in none_lines:
+                for k, s in enumerate(suggestions.get(ln.no, [])):
+                    if mapped[(ln.no, k)].code is None:
+                        key = f"{s['table']}|{normalise_text(s['item_name'])}"
+                        wants.setdefault(key, item_rag.Want(key, s["item_name"], s["table"], ln.source))
+            found = await item_rag.resolve(ctx, list(wants.values())) if wants else {}
             for ln in none_lines:
                 b = list(copied.get(ln.no, []))
-                for s in suggestions.get(ln.no, []):
-                    mi = await map_item(ctx.erp, s["item_name"], item_cache, s["table"])
+                for k, s in enumerate(suggestions.get(ln.no, [])):
+                    mi = mapped[(ln.no, k)]
+                    rag = found.get(f"{s['table']}|{normalise_text(s['item_name'])}") if mi.code is None else None
                     b.append({"table": s["table"], "item": mi.code, "item_label": mi.name or s["item_name"], "qty_per_unit": s["qty"], "source": "model knowledge – check",
-                              "match": mi.how if mi.code else "", "options": mi.options})
+                              "match": mi.how if mi.code else "", "options": (rag["options"] if rag and (rag["options"] or rag["suggestion"]) else mi.options), "suggestion": rag["suggestion"] if rag else None})
                     if mi.code is None and s["table"] == "material_items":
                         gaps.add(s["item_name"])
                 breakdowns[ln.no] = b

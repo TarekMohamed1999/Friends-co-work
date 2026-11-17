@@ -39,6 +39,12 @@ def fake_model(seen):
                      {"table": "labor_items", "item_name": "Painter", "qty_per_unit": 0.5},
                      {"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}]
             return completion({"content": json.dumps({"rows": [{"row": r, "lines": lines} for r in rows]})})
+        if "## Searching the ERP item list" in text:
+            seen.append("queries")
+            return completion({"content": json.dumps({"rows": [{"row": r, "queries": ["دهان", "Paint"]} for r in rows]})})
+        if "## Choosing the real ERP item" in text:
+            seen.append("judge")
+            return completion({"content": json.dumps({"rows": [{"row": r, "candidate_number": None, "reason": "none fits", "confident": False, "refine": False} for r in rows]})})
         seen.append("title")
         return completion({"content": json.dumps({"lines": [{"row": r, "template_name": PAINT_TITLE, "description": PAINT_TITLE, "uom": "SQ-Meter", "category": None} for r in rows]})})
     return respond

@@ -20,6 +20,7 @@ A step you are not allowed to run is shown as "left out"; if a step fails, the s
 
 - **Each BOQ line** shows the template found. A line with a close but not identical match is **offered, never taken**: pick it yourself or choose another.
 - **A new template is a card per work item**: the title, the BOQ text, the unit, then four sections, **Materials, Labour, Subcontract, Equipment**, each with its lines, quantity per unit and where the line came from ("similar template", "model knowledge, check"). Edit a quantity, remove a line or add one to that section.
+- **"Suggested item"**: for an item the model proposed, the agent searches the ERP's real items and shows the best match with the reason. Check it and press **Accept this item**; nothing is taken for you.
 - **A red line with "no item found in the ERP"** blocks the push. Pick one of the nearest items, or type the code of an item that exists. The agents never create Items.
 - **Tick the lines you approve**, or use **Approve all without flags**: it ticks only the clean lines, so your time goes to the flagged ones. Save before you push.
 - **Prices**: for each item you see **only the final rate**, how it was chosen (average by default, or last, lowest, or a rate you type) and flags such as "no recent price" or "currency converted". You do not see suppliers, documents or the individual prices behind a rate: that is by design. Prices older than 2 months are not used. Subcontract rates come from approved subcontract contracts.

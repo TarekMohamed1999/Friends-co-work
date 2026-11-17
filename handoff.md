@@ -25,6 +25,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Day 5, built and committed (not yet run live):** the **BOQ to Tender pipeline** (agent `tender.boq_to_tender`: T1 → T2 → T5 as child runs, file copied, steps left out or stopped with a clear message, 1-hour budget), its **package screen** and highlighted card on the Tender tab, the **pipeline golden-set runner** (`python -m app.eval tender.pipeline ...`), and the **user guide** in English and Arabic ([06](docs/06-user-guide-tender.md), [ar](docs/06-user-guide-tender.ar.md)). To use it: enable `tender.boq_to_tender` in Admin > Agents (same model connection) and grant it to the Tender users. **Blocked:** the live run needs the `cw-test` password (resetting it was refused, so Claude cannot run it) and gives the first cost per line (Q25). Tender chat: not started (optional, M-62).
 
+- **T2 item retrieval (agentic RAG, M-63, built, not run live):** suggested breakdown items are searched in the ERP with model-written search words, judged by a model and verified by code; the best real item appears as **"Suggested item"** with a reason and is taken only when the engineer clicks Accept. Prompt `t2-3`. Hit rate and extra cost on real BOQs not measured yet (needs a live run). Open: a local vector index (pgvector).
+
 ## Next steps
 
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.

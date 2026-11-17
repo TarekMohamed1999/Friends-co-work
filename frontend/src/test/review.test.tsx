@@ -102,6 +102,19 @@ describe('BreakdownEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use Paint white (PNT-1)' }))
     expect(change.mock.calls[0][0][0]).toMatchObject({ item: 'PNT-1', item_label: 'Paint white', match: 'close' })
   })
+  it('shows the retrieved suggestion with its reason and takes it only when the engineer accepts', () => {
+    const change = vi.fn()
+    const line = bl({ item: null, item_label: 'Plastic paint', suggestion: { item: 'PNT-1', item_label: 'دهان بلاستيك', reason: 'نفس المادة' } })
+    renderWith(<BreakdownEditor lines={[line]} readOnly={false} onChange={change} />)
+    expect(screen.getByText('نفس المادة')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Accept this item' }))
+    expect(change.mock.calls[0][0][0]).toMatchObject({ item: 'PNT-1', item_label: 'دهان بلاستيك', match: 'close', suggestion: null })
+  })
+  it('a suggestion on an older version cannot be accepted', () => {
+    renderWith(<BreakdownEditor lines={[bl({ item: null, item_label: 'Paint', suggestion: { item: 'PNT-1', item_label: 'دهان', reason: 'r' } })]} readOnly onChange={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Accept this item' })).toBeNull()
+  })
   it('adds a line from the item picker as "added by you" and removes a line', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, [{ name: 'PUMP-1', item_name: 'Concrete pump', item_group: 'Equipment', stock_uom: 'Hr' }])))
     const change = vi.fn()

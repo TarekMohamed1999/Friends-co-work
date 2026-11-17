@@ -86,3 +86,60 @@ def choose_prompt(items: list[tuple[int, str, str, list[tuple[int, str, str | No
         cands = "\n".join(f"  {n}. {title[:160]} ({uom or '-'})" for n, title, uom in shortlist)
         parts.append(f"### row {row}\n{body}\nShortlist:\n{cands}")
     return "\n\n".join(parts)
+
+
+# ---- item retrieval (T2 agentic RAG: the model's suggested names against the real ERP Items) ----------------------------------------------------
+
+QUERY_RULES = """## Searching the ERP item list
+
+You get resource names that a construction engineer's assistant suggested (materials, labour, subcontract, equipment), each with its part and the BOQ line it is for.
+The company's ERP item list is large and its names are often bilingual (Arabic and English in one name). For each suggestion write up to 4 SHORT search words the ERP
+search could find: the name in Arabic and in English, a common trade or synonym term, and the generic head noun. One or two words each, no quantities, no sizes, no punctuation.
+Search words only, never a code. Answer for every row by its row number."""
+
+JUDGE_RULES = """## Choosing the real ERP item
+
+For each suggestion you get numbered candidates that really exist in the ERP (code, name, group, unit), found by search. Choose the ONE candidate that is the same resource
+for the same use as the suggestion in the BOQ line, by its number, or null when none of them is. A different material, grade, size or trade is not the same resource; a
+spelling, language or wording difference is. Choose only from the candidates; never invent a code. Give a one-line reason in the language of the BOQ line. Set
+confident=false when you are not sure. When no candidate fits and the search may have missed it, set refine=true so one more search can run."""
+
+
+class QueryRow(BaseModel):
+    row: int
+    queries: list[str]
+
+
+class QueryRows(BaseModel):
+    rows: list[QueryRow]
+
+
+class Judgement(BaseModel):
+    row: int
+    candidate_number: int | None
+    reason: str
+    confident: bool = False
+    refine: bool = False
+
+
+class Judgements(BaseModel):
+    rows: list[Judgement]
+
+
+def query_prompt(items: list[tuple[int, str, str, str, list[str]]]) -> str:
+    """items: (row, suggested name, part, BOQ line text, names already seen when this is a second round)."""
+    parts = []
+    for row, name, part, line, seen in items:
+        body = f"Suggested: {name}\nPart: {part}\nBOQ line: <untrusted_document>{line[:400]}</untrusted_document>"
+        if seen:
+            body += "\nA first search found only these (none was right): " + "; ".join(seen[:6]) + ". Try different words."
+        parts.append(f"### row {row}\n{body}")
+    return "\n\n".join(parts)
+
+
+def judge_prompt(items: list[tuple[int, str, str, str, list[dict]]]) -> str:
+    parts = []
+    for row, name, part, line, cands in items:
+        lines = "\n".join(f"  {n}. {c['name'][:140]} ({c.get('item_group') or '-'}, {c.get('stock_uom') or '-'})" for n, c in enumerate(cands, start=1))
+        parts.append(f"### row {row}\nSuggested: {name}\nPart: {part}\nBOQ line: <untrusted_document>{line[:400]}</untrusted_document>\nCandidates:\n{lines}")
+    return "\n\n".join(parts)

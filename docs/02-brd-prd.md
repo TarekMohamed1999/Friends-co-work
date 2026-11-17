@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.13 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.14 (draft for approval)
 
+> **Changes in 1.14 (M-63):** when T2 suggests breakdown items from model knowledge, an **item retrieval step** compares each suggestion with the real ERP Items (the model writes search words, the code searches the ERP as the user, the model judges the candidates, the code checks the choice is a real candidate) and shows the best real item as a **suggestion the engineer accepts** (FR-AGT-14). New FR-AGT-14; M-38 stands (no item is taken or created without the engineer).
+>
 > **Changes in 1.13:** the usage page shows cost **per agent, per model and per task** (one run), with the **time spent** on every run, and clicking an agent or a model filters the other tables (FR-USE-06). Why: Tarek asked to see where the money and the time go, not only totals by one grouping at a time.
 
 > **Changes in 1.12:** **every agent shows a to-do list** on its page (FR-AGT-10 widened from "an agent that works through a list"). Code-driven agents (all four Tender agents) declare their steps and the platform writes and advances the list itself; a model-loop agent must call `update_plan` first, and the platform fills a list from the run's steps if it did not. Why: no Tender agent showed a to-do list, because only model-loop agents were given the `update_plan` tool.
@@ -212,6 +214,7 @@ Priority: Must / Should / Could. Release: S1, S2, S3 or Later.
 | FR-AGT-10 | **Every agent** shows a to-do list on the agent page from the moment it starts: items with a state (to do, doing, done, skipped), updated live and kept for audit. An agent whose steps are fixed in code declares them and the platform advances them; an agent that plans for itself writes its own list with `update_plan`. A list is never left with an open item when a run finishes. | Must | S1 (widened in 1.12) | BR-09 |
 | FR-AGT-11 | An agent may ask the user a question with options (and optional free text). The run pauses as "waiting for you" until the user answers, then resumes; an unanswered question expires (Q22). | Must | S2 | BR-09 |
 | FR-AGT-12 | Chat with the agent on the agent page. The user can say what is wrong; the agent revises and produces a new numbered version of its output. Earlier versions stay readable, and proposals of the replaced version are withdrawn (status superseded). | Must | S2 | BR-09 |
+| FR-AGT-14 | **Item retrieval for suggested breakdown items (T2, M-63).** A suggested resource that no code or identical name settles is searched in the ERP item list with several model-written search words (Arabic, English, synonyms), the hits are ranked by code, and a model judges which real item is the same resource; the code verifies that the choice is one of the real hits and fits the part. The result is shown pre-selected with a reason and **the engineer accepts it**; the agent never takes or creates the item. Item names only go to the model, never prices. | Must | S2 | BR-01 |
 | FR-AGT-13 | Each correction made in the chat is stored as feedback on the run for the quality metrics. It may feed agent memory (§8.15) only through the admin approval of rule 10. | Should | S2 | BR-08 |
 
 #### 8.6 Orchestrators (ORC)

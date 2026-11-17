@@ -168,6 +168,7 @@ export interface BreakdownLine {
   source: string
   match?: string
   options?: { item: string; item_label: string }[]
+  suggestion?: { item: string; item_label: string; reason: string } | null // a real ERP item the agent judged to be the same resource; the engineer accepts it
 }
 /** One proposed Work Item Template (T3, with T2's breakdown from day 4). */
 export interface TitleLine {

@@ -91,6 +91,13 @@ export function BreakdownEditor({ lines, readOnly, onChange, prices, onPrice }: 
                     ) : (
                       <div className="flex flex-col gap-1">
                         <p role="alert" className="text-xs text-destructive"><span dir="auto">{l.item_label}</span> · {t('breakdown.noItemFound')}</p>
+                        {l.suggestion && (
+                          <div role="status" className="flex flex-col gap-1 rounded-lg border border-gold/50 bg-gold-soft/50 p-2 text-xs">
+                            <span className="font-semibold">{t('breakdown.suggested')}: <span dir="auto">{l.suggestion.item_label}</span> <span dir="ltr" className="font-normal text-muted-foreground">{l.suggestion.item}</span></span>
+                            {l.suggestion.reason && <span dir="auto" className="text-muted-foreground">{l.suggestion.reason}</span>}
+                            {!readOnly && <Button type="button" variant="outline" className="h-9 w-fit" onClick={() => set(i, { item: l.suggestion!.item, item_label: l.suggestion!.item_label, match: 'close', options: [], suggestion: null })}>{t('breakdown.accept')}</Button>}
+                          </div>
+                        )}
                         {!readOnly && (l.options ?? []).map((o) => (
                           <button key={o.item} type="button" className="min-h-9 w-fit rounded-lg border px-2 text-start text-xs hover:bg-muted" onClick={() => set(i, { item: o.item, item_label: o.item_label, match: 'close', options: [] })}>
                             {t('breakdown.useItem', { name: o.item_label, code: o.item })}

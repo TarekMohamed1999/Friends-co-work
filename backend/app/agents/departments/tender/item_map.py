@@ -28,6 +28,12 @@ def _contains(wanted: str, name: str) -> bool:
     return bool(w) and w <= _words(name)
 
 
+def closeness(wanted: str, name: str) -> float:
+    """How close an ERP item name is to the wanted name, 0..1: the text ratio, and at least 0.9 when every word of the wanted name is in the item name."""
+    ratio = difflib.SequenceMatcher(None, normalise_text(wanted), normalise_text(name)).ratio()
+    return max(ratio, 0.9) if _contains(wanted, name) else ratio
+
+
 def pick(wanted: str, rows: list[dict]) -> ItemMatch:
     """The best row for `wanted` among rows from `list_item_options`."""
     w = normalise_text(wanted)
@@ -37,8 +43,7 @@ def pick(wanted: str, rows: list[dict]) -> ItemMatch:
         if normalise_text(r.get("name")) == w:
             return ItemMatch(r["name"], r.get("item_name"), "code", 1.0)
     def score_of(r: dict) -> float:
-        ratio = difflib.SequenceMatcher(None, w, normalise_text(r.get("item_name"))).ratio()
-        return max(ratio, 0.9) if _contains(wanted, r.get("item_name") or "") else ratio
+        return closeness(wanted, r.get("item_name") or "")
 
     ranked = sorted(rows, key=score_of, reverse=True)
     best, score = ranked[0], score_of(ranked[0])
