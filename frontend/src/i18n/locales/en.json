@@ -459,7 +459,9 @@
       "labor_items": "Labour",
       "subcontract_items": "Subcontract",
       "equipment_items": "Equipment"
-    }
+    },
+    "useItem": "Use {{name}} ({{code}})",
+    "closeMatch": "the ERP item name is close, not identical: check it"
   },
   "review": {
     "matches": "BOQ lines and their templates",

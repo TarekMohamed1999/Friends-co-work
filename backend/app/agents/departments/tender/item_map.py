@@ -13,8 +13,19 @@ CLOSE = 0.86  # a name this similar counts as the item; below it, no item found
 
 
 class ItemMatch:
-    def __init__(self, code: str | None, name: str | None, how: str, score: float = 0.0):
+    def __init__(self, code: str | None, name: str | None, how: str, score: float = 0.0, options: list[dict] | None = None):
         self.code, self.name, self.how, self.score = code, name, how, score  # how: code | exact | close | none
+        self.options = options or []  # the nearest existing items, offered to the engineer when nothing matched (never chosen for them)
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in normalise_text(text).split() if len(w) >= 3}
+
+
+def _contains(wanted: str, name: str) -> bool:
+    """Every word of the wanted name is a word of the item name ("مياه" in "Water - مياه"): a close match to check, not an exact one."""
+    w = _words(wanted)
+    return bool(w) and w <= _words(name)
 
 
 def pick(wanted: str, rows: list[dict]) -> ItemMatch:
@@ -25,13 +36,17 @@ def pick(wanted: str, rows: list[dict]) -> ItemMatch:
     for r in rows:
         if normalise_text(r.get("name")) == w:
             return ItemMatch(r["name"], r.get("item_name"), "code", 1.0)
-    best = max(rows, key=lambda r: difflib.SequenceMatcher(None, w, normalise_text(r.get("item_name"))).ratio())
-    score = difflib.SequenceMatcher(None, w, normalise_text(best.get("item_name"))).ratio()
+    def score_of(r: dict) -> float:
+        ratio = difflib.SequenceMatcher(None, w, normalise_text(r.get("item_name"))).ratio()
+        return max(ratio, 0.9) if _contains(wanted, r.get("item_name") or "") else ratio
+
+    ranked = sorted(rows, key=score_of, reverse=True)
+    best, score = ranked[0], score_of(ranked[0])
     if score >= 0.999:
         return ItemMatch(best["name"], best.get("item_name"), "exact", score)
     if score >= CLOSE:
         return ItemMatch(best["name"], best.get("item_name"), "close", score)
-    return ItemMatch(None, None, "none", score)
+    return ItemMatch(None, None, "none", score, [{"item": r["name"], "item_label": r.get("item_name") or r["name"]} for r in ranked[:3]])
 
 
 async def map_item(erp, wanted: str, cache: dict) -> ItemMatch:
@@ -40,6 +55,6 @@ async def map_item(erp, wanted: str, cache: dict) -> ItemMatch:
     if key not in cache:
         rows = await search_items(erp, wanted.strip()[:60])
         m = pick(wanted, rows)
-        cache[key] = {"code": m.code, "name": m.name, "how": m.how, "score": m.score}
+        cache[key] = {"code": m.code, "name": m.name, "how": m.how, "score": m.score, "options": m.options}
     c = cache[key]
-    return ItemMatch(c["code"], c["name"], c["how"], c["score"])
+    return ItemMatch(c["code"], c["name"], c["how"], c["score"], c.get("options"))

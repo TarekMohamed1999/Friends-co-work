@@ -94,6 +94,14 @@ describe('BreakdownEditor', () => {
     await waitFor(() => expect(change).toHaveBeenCalled())
     expect(change.mock.calls[0][0][1]).toMatchObject({ item: 'PAINT-1', item_label: 'Paint' })
   })
+  it('offers the nearest ERP items for a line with no match and takes one only when the engineer clicks it', () => {
+    const change = vi.fn()
+    const line = bl({ item: null, item_label: 'Plastic paint', options: [{ item: 'PNT-1', item_label: 'Paint white' }] })
+    renderWith(<BreakdownEditor lines={[line]} readOnly={false} onChange={change} />)
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Use Paint white (PNT-1)' }))
+    expect(change.mock.calls[0][0][0]).toMatchObject({ item: 'PNT-1', item_label: 'Paint white', match: 'close' })
+  })
   it('adds a line from the item picker as "added by you" and removes a line', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, [{ name: 'PUMP-1', item_name: 'Concrete pump', item_group: 'Equipment', stock_uom: 'Hr' }])))
     const change = vi.fn()

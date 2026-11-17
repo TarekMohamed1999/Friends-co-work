@@ -459,7 +459,9 @@
       "labor_items": "العمالة",
       "subcontract_items": "مقاولو الباطن",
       "equipment_items": "المعدات"
-    }
+    },
+    "useItem": "استخدم {{name}} ({{code}})",
+    "closeMatch": "اسم الصنف في النظام قريب وليس مطابقًا: راجعه"
   },
   "review": {
     "matches": "بنود جدول الكميات وقوالبها",

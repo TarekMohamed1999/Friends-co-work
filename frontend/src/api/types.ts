@@ -163,6 +163,8 @@ export interface BreakdownLine {
   item_label: string
   qty_per_unit: number
   source: string
+  match?: string
+  options?: { item: string; item_label: string }[]
 }
 /** One proposed Work Item Template (T3, with T2's breakdown from day 4). */
 export interface TitleLine {

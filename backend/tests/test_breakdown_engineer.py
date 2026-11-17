@@ -137,3 +137,12 @@ async def test_an_edit_that_adds_an_existing_item_unblocks_the_template(client, 
     assert r.status_code == 200, r.text
     new = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
     assert not new["templates"][0]["blocked"] and new["material_gaps"] == []
+
+
+def test_item_names_match_by_words_and_unmatched_names_offer_the_nearest_items():
+    from app.agents.departments.tender.item_map import pick
+    rows = [{"name": "WAT-1", "item_name": "Water - مياه"}, {"name": "SND-1", "item_name": "Sand coarse"}]
+    m = pick("مياه", rows)
+    assert (m.code, m.how) == ("WAT-1", "close")  # every word of the wanted name is in the item name: a close match, flagged
+    none = pick("زلط مغسول", rows)
+    assert none.code is None and none.how == "none" and {o["item"] for o in none.options} == {"SND-1", "WAT-1"}  # offered, never chosen

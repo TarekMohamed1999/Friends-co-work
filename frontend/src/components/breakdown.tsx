@@ -87,10 +87,15 @@ export function BreakdownEditor({ lines, readOnly, onChange }: { lines: Breakdow
                     ) : (
                       <div className="flex flex-col gap-1">
                         <p role="alert" className="text-xs text-destructive"><span dir="auto">{l.item_label}</span> · {t('breakdown.noItemFound')}</p>
+                        {!readOnly && (l.options ?? []).map((o) => (
+                          <button key={o.item} type="button" className="min-h-9 w-fit rounded-lg border px-2 text-start text-xs hover:bg-muted" onClick={() => set(i, { item: o.item, item_label: o.item_label, match: 'close', options: [] })}>
+                            {t('breakdown.useItem', { name: o.item_label, code: o.item })}
+                          </button>
+                        ))}
                         {!readOnly && <ItemCodeField onFound={(it) => set(i, { item: it.name, item_label: it.item_name ?? it.name })} />}
                       </div>
                     )}
-                    <p className="text-xs text-muted-foreground">{l.source === 'added' ? t('breakdown.addedByYou') : l.source}</p>
+                    <p className="text-xs text-muted-foreground">{l.source === 'added' ? t('breakdown.addedByYou') : l.source}{l.match === 'close' ? ` · ${t('breakdown.closeMatch')}` : ''}</p>
                   </div>
                   <label className="flex items-center gap-1 text-xs text-muted-foreground">
                     {t('breakdown.qty')}

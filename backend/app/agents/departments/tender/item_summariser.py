@@ -43,6 +43,8 @@ class BreakdownLine(BaseModel):
     item_label: str = ""
     qty_per_unit: float
     source: str = "model"  # model | added
+    match: str = ""  # how the item was found: code | exact | close (check it) | "" (copied from a template or added by hand)
+    options: list[dict] = []  # nearest existing items when none matched, for the engineer to pick; never chosen automatically
 
 
 class TitleLine(BaseModel):
