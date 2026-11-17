@@ -167,17 +167,25 @@ async def create_child(parent_run_id: uuid.UUID, slug: str, fields: dict, share_
                     input_fields=fields, fx_usd_egp=parent.fx_usd_egp)
         db.add(child)
         await db.flush()
-        if share_files:  # the parent's uploads are copied, so a purge of one run never removes the other's file
-            folder = files_dir(child.id)
-            folder.mkdir(parents=True, exist_ok=True)
-            for f in (await db.execute(select(RunFile).where(RunFile.run_id == parent.id))).scalars():
-                if not f.storage_path or not Path(f.storage_path).exists():
-                    continue
-                target = folder / Path(f.storage_path).name
-                shutil.copy2(f.storage_path, target)
-                db.add(RunFile(run_id=child.id, filename=f.filename, mime=f.mime, size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, storage_path=str(target)))
+        if share_files:
+            await copy_files(db, parent.id, child.id)
         await db.commit()
         return child.id
+
+
+async def copy_files(db: AsyncSession, src_run_id: uuid.UUID, dst_run_id: uuid.UUID) -> int:
+    """Copy a run's uploaded files to another run (the bytes are copied, so a purge of one run never removes the other's file). Returns how many."""
+    folder = files_dir(dst_run_id)
+    n = 0
+    for f in (await db.execute(select(RunFile).where(RunFile.run_id == src_run_id))).scalars().all():
+        if not f.storage_path or not Path(f.storage_path).exists():
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / Path(f.storage_path).name
+        shutil.copy2(f.storage_path, target)
+        db.add(RunFile(run_id=dst_run_id, filename=f.filename, mime=f.mime, size_bytes=f.size_bytes, sha256=f.sha256, pages=f.pages, storage_path=str(target)))
+        n += 1
+    return n
 
 
 async def drive_child(actx: AgentContext, child_id: uuid.UUID) -> dict | None:
@@ -277,7 +285,7 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
     parts: list[dict] = []
     actx.fields = dict(p["fields"])
     actx.files = [(Path(f.storage_path), Path(f.storage_path).suffix[1:], f.filename or "document") for f in p["files"]]
-    if not defn.code_driven:  # a code-driven agent reads the file itself, so nothing is flattened for a model
+    if not defn.code_driven and defn.reads_files:  # a code-driven agent reads the file itself, so nothing is flattened for a model
         async with actx.step("file_read", "Reading the uploaded file"):
             for f in p["files"]:
                 prepared = await asyncio.to_thread(intake.prepare, Path(f.storage_path), Path(f.storage_path).suffix[1:], int(values["upload.max_pages"]))

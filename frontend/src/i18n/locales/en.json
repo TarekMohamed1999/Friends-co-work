@@ -575,5 +575,19 @@
     "noPrice": "no price",
     "unitCost": "Estimated cost per unit",
     "unitCostMissing": "{{count}} lines have no price yet"
+  },
+  "chat": {
+    "hint": "Say what you need. Attach a BOQ and the right agent is started for you.",
+    "new": "New chat",
+    "messages": "Chat messages",
+    "working": "Working on it…",
+    "openRun": "Open {{name}}",
+    "notReady": "The chat is not switched on yet. Ask the administrator.",
+    "emptyTitle": "Start a conversation",
+    "emptyText": "Ask what the agents can do, or attach a BOQ and say what you want.",
+    "message": "Your message",
+    "attach": "Attach a file",
+    "removeFile": "Remove the file",
+    "send": "Send"
   }
 }

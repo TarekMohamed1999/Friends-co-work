@@ -19,8 +19,8 @@ async def list_agents(admin: User = Depends(require_admin), db: AsyncSession = D
     """Agents that can be granted to users (orchestrators are not granted; they follow department access)."""
     rows = (await db.execute(
         select(Agent, Department.slug).join(Department, Department.id == Agent.department_id)
-        .where(Agent.kind == "agent").order_by(Department.sort_order, Agent.slug))).all()
-    return [{"id": str(a.id), "slug": a.slug, "name_en": a.name_en, "name_ar": a.name_ar, "department": d, "is_enabled": a.is_enabled,
+        .order_by(Department.sort_order, Agent.slug))).all()
+    return [{"id": str(a.id), "slug": a.slug, "kind": a.kind, "name_en": a.name_en, "name_ar": a.name_ar, "department": d, "is_enabled": a.is_enabled,
              "model_id": a.model_id} for a, d in rows]
 
 

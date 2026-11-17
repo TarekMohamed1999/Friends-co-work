@@ -51,6 +51,8 @@ Take a BOQ file and a Tender and run T1 → T2/T3 → T5 in order, then present 
 
 No read or write tools of its own on the ERP.
 
+> **Chat built (M-64, Nov 17):** the chat is a separate model-loop agent `tender.orchestrator` (`agents/departments/tender/chat.py`); the pipeline is `tender.boq_to_tender`. One message is one run (cap 0.05 USD, 6 turns). Tools: `list_agents`, `start_agent` (starts the user's own run right away, attached file copied), `recent_runs`, `run_report` (whitelisted: status, summary, answer line, pipeline counts; never prices or documents). API: `POST /departments/{slug}/chat`, `GET /conversations`, `GET /conversations/{id}`. 409 with no model call when nothing is runnable; the admin must switch the chat on with a model.
+
 > **Build order (M-53):** the "BOQ to Tender" card and the review screen come first; the department **chat is built last** and is the first thing dropped if time runs short. Corrections work without it (inline edits on the review screen and the agent page's correction chat, M-15).
 
 ## 7. Human approval points

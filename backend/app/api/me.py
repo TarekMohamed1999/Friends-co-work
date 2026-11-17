@@ -49,4 +49,6 @@ async def department_page(slug: str, user: User = Depends(current_user), db: Asy
                       "description_ar": a.description_ar, "can_run": bool(g and (g.can_run or g.can_approve)),
                       "can_approve": bool(g and g.can_approve)})
     runnable = any(c["can_run"] for c in cards)  # the chat is disabled when nothing can run (doc 03 C12)
-    return {**dept_dict(d), "agents": cards, "chat_enabled": runnable}
+    orch = (await db.execute(select(Agent).where(Agent.department_id == d.id, Agent.kind == "orchestrator"))).scalars().first()
+    ready = bool(orch and orch.is_enabled and orch.connection_id and orch.model_id)  # the chat also needs its own model switched on
+    return {**dept_dict(d), "agents": cards, "chat_enabled": runnable, "chat_ready": ready}

@@ -26,6 +26,10 @@ A step you are not allowed to run is shown as "left out"; if a step fails, the s
 - **Prices**: for each item you see **only the final rate**, how it was chosen (average by default, or last, lowest, or a rate you type) and flags such as "no recent price" or "currency converted". You do not see suppliers, documents or the individual prices behind a rate: that is by design. Prices older than 2 months are not used. Subcontract rates come from approved subcontract contracts.
 - Templates are created at **rate 0**: prices belong to the Tender, not the template.
 
+## The chat
+
+The **Chat** tab understands plain words. Ask "what can you do?", or attach a BOQ and say "price this": the chat starts the right agent for you and shows a card to open the run. It can also tell you how a run is going. It never shows prices and never changes the ERP; what it starts is your own run, and you approve everything as usual. If it says it is not switched on, ask the administrator.
+
 ## Using one agent alone
 
 The other cards in the Tender tab run a single step: **BOQ parser**, **BOQ breakdown engineer** (paste lines or use a parser run), **BOQ pricing**, **Template titles**. Use them to redo one step.

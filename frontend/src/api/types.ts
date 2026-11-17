@@ -37,6 +37,7 @@ export interface AgentCard {
 export interface DepartmentPage extends Department {
   agents: AgentCard[]
   chat_enabled: boolean
+  chat_ready?: boolean
 }
 
 export interface AgentInputField {
@@ -327,3 +328,14 @@ export interface AdminAgentDetail {
 export interface PackageStep { agent: string; label: string; run_id: string | null; status: 'done' | 'failed' | 'left_out' | 'skipped'; message: string | null }
 export interface PackageOutput { answer: string; tender: string; steps: PackageStep[]; counts: Record<string, number>; warnings: { type: string; message: string }[] }
 export const isPackageOutput = (o: unknown): o is PackageOutput => !!o && Array.isArray((o as PackageOutput).steps) && 'counts' in (o as object) && 'tender' in (o as object)
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string | null
+  status?: string
+  error?: string | null
+  run_id?: string | null
+  runs?: { run_id: string; agent: string; name_en: string; name_ar: string; status: string }[]
+}
+export interface ChatConversation { id: string; title: string; messages: ChatMessage[] }

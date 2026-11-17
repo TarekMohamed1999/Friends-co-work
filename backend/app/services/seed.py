@@ -1,5 +1,7 @@
 """Idempotent seed, keyed by slug. Safe to run at every start. Admin edits are never overwritten."""
 
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +30,8 @@ PLATFORM = ("platform", "Platform (test)", "المنصة (تجريبي)", "exper
 
 def orchestrator_for(d: Department) -> Agent:
     return Agent(slug=f"{d.slug}.orchestrator", department_id=d.id, kind="orchestrator", name_en=f"{d.name_en} assistant",
-                 name_ar=f"مساعد {d.name_ar}", required_capabilities=["tools"], is_enabled=False)
+                 name_ar=f"مساعد {d.name_ar}", required_capabilities=["tools"], is_enabled=False,
+                 run_cost_cap_usd=Decimal("0.05"), max_turns=6)  # a chat turn only routes: a small cap keeps routing cheap (NFR-12)
 
 
 async def run(db: AsyncSession) -> dict:

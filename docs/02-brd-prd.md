@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.14 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.15 (draft for approval)
 
+> **Changes in 1.15 (M-64):** the **Tender chat is built** (FR-ORC-01): one chat turn is one run of the department's orchestrator agent, which can list the agents the user may run, **start one right away** (a normal run of that user, with its own cost, audit and approvals), list recent runs and report how a run is going; it has no ERP tools, never states a number itself and never tells prices (M-57). It stays disabled with no model call when nothing is runnable, and needs the administrator to switch it on with a model.
+>
 > **Changes in 1.14 (M-63):** when T2 suggests breakdown items from model knowledge, an **item retrieval step** compares each suggestion with the real ERP Items (the model writes search words, the code searches the ERP as the user, the model judges the candidates, the code checks the choice is a real candidate) and shows the best real item as a **suggestion the engineer accepts** (FR-AGT-14). New FR-AGT-14; M-38 stands (no item is taken or created without the engineer).
 >
 > **Changes in 1.13:** the usage page shows cost **per agent, per model and per task** (one run), with the **time spent** on every run, and clicking an agent or a model filters the other tables (FR-USE-06). Why: Tarek asked to see where the money and the time go, not only totals by one grouping at a time.
@@ -220,7 +222,7 @@ Priority: Must / Should / Could. Release: S1, S2, S3 or Later.
 #### 8.6 Orchestrators (ORC)
 | ID | Requirement | Priority | Release | BR |
 | --- | --- | --- | --- | --- |
-| FR-ORC-01 | Each department has an orchestrator chat that routes a request to that department's agents the user may run, and summarises results. **Built last in Sprint 2 and first on the cut line (M-53).** | Should | S2 | BR-04 |
+| FR-ORC-01 | Each department has an orchestrator chat that routes a request to that department's agents the user may run, and summarises results. **Built in Sprint 2 (M-64):** starts the agent right away, reports on runs from whitelisted fields only, no ERP tools. | Should | S2 | BR-04 |
 | FR-ORC-02 | Orchestrators have no ERP write tools of their own; writes come only from agents, as proposals. | Must | S1 | BR-02 |
 | FR-ORC-03 | Orchestrator model and settings are configurable like any agent. | Must | S1 | BR-06 |
 | FR-ORC-04 | A cross-department orchestrator (e.g. Tender won → Contracting). | Could | Later | BR-13 |

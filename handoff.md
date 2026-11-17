@@ -27,6 +27,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **T2 item retrieval (agentic RAG, M-63, built, not run live):** suggested breakdown items are searched in the ERP with model-written search words, judged by a model and verified by code; the best real item appears as **"Suggested item"** with a reason and is taken only when the engineer clicks Accept. Prompt `t2-3`. Hit rate and extra cost on real BOQs not measured yet (needs a live run). Open: a local vector index (pgvector).
 
+- **Tender chat (M-64, built, not run live):** the Chat tab starts agents from plain words and a file, lists recent runs and reports how a run is going (no prices, no ERP tools). **Admin must enable `tender.orchestrator` with a (cheap) model in Admin > Agents** (it now appears in that list), otherwise the tab says it is not switched on. Live check needs the `cw-test` password.
+
 ## Next steps
 
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.

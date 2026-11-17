@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import { ApiError } from '@/api/client'
 import type { AgentCard } from '@/api/types'
+import { ChatPanel } from '@/components/chat-panel'
 import { ApprovalsList } from '@/pages/ApprovalsPage'
 import { EmptyState, ErrorNote, LetterBadge, PageHeader } from '@/components/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -111,7 +112,7 @@ export default function DepartmentPage() {
           )}
         </TabsContent>
         <TabsContent value="chat" className="pt-6">
-          <EmptyState icon={Bot} title={t('departments.chatTitle')} text={data.chat_enabled ? t('departments.chatSoon') : t('departments.chatDisabled')} />
+          <ChatPanel dept={dept} enabled={data.chat_enabled} ready={data.chat_ready ?? false} />
         </TabsContent>
         <TabsContent value="runs" className="pt-6"><RunsList dept={dept} /></TabsContent>
         <TabsContent value="approvals" className="pt-6"><ApprovalsList department={dept} /></TabsContent>
