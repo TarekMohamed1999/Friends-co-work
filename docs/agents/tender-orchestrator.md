@@ -63,6 +63,8 @@ One package screen; the engineer approves per line or in bulk; any ERP write is 
 
 Platform overhead of routing must stay at or under 10% of agent spend (NFR-12).
 
+Starting model (M-48, to confirm on the golden set): **DeepSeek** for the chat routing (a cheap variant, for example `deepseek/deepseek-v4-flash-0731`, $0.06 / $0.18).
+
 ## 9. Data sensitivity
 
 The chat and file references only; document text stays with the child runs.

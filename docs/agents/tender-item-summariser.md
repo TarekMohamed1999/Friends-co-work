@@ -56,6 +56,8 @@ A table of BOQ text, proposed title, unit, category, description and flags. The 
 | --- | --- | --- | --- | --- | --- |
 | 2 Draft | From the golden set (Q21) | Arabic, structured output | ZDR, no training | About 1k in / 0.3k out per line (assumption) | Unmeasured |
 
+Starting model (M-48, to confirm on the golden set): **MiniMax if it is cheaper than DeepSeek** (`minimax/minimax-m3.1-flash`). On catalogue prices the two are about equal for short Arabic titles, so accuracy on the golden set decides.
+
 ## 9. Data sensitivity
 
 BOQ descriptions only; no prices.

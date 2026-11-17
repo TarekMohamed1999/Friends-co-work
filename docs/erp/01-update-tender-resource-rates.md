@@ -62,8 +62,8 @@ The pricing agent builds one proposal per Tender with the rows to change and the
 
 Implemented and reviewed in the contracting app by the ERP developer; tests above run in the app's own suite; deployed to `site1.local` first, then production. No schema change. The platform's staging check (doc 05, S12/S13) adds a call of this method by a Tender-role user on a test Tender.
 
-## 8. Open questions for Tarek and the developer
+## 8. Decisions (Tarek, 17 Nov 2026, M-47)
 
-1. **Record the source on the row?** The Tender rows have no field for the price's source (supplier, document, date). The platform keeps the evidence in its own audit. Do you want the method to also add a Comment on the Tender listing what was changed and where each price came from, so the ERP history shows it?
-2. **Which roles?** Should every role that can edit a Tender's rates be allowed (default), or only Tender Engineer and Tender Manager roles?
-3. **Zero rates.** Allow setting a rate back to 0 (R2 says yes), or should 0 be refused as "probably a mistake"?
+1. **No Comment on the Tender.** The method does not record the price source in the ERP; the platform keeps the evidence in its own audit. (Out of scope in section 4 stands.)
+2. **Any role that can edit Tender rates may call it** (R4 stands: a role that cannot see or edit Tender rates is refused).
+3. **A rate of 0 is accepted, and the zero rate is shown** as 0 (R2 and test T7 stand).

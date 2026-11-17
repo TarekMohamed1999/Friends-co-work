@@ -61,6 +61,8 @@ A table of breakdown lines with rate, supplier, date, document link, alternative
 | --- | --- | --- | --- | --- | --- |
 | 4 Similar items | From the golden set (Q21) | Arabic, structured output | ZDR, no training | About 1k in / 0.2k out per item without history (assumption) | Unmeasured |
 
+Starting model (M-48, to confirm on the golden set): **NVIDIA Nemotron or another cheaper model**. The free Nemotron variants (`:free`) are **not allowed** because they have no zero-retention endpoint (BR-03); the paid `nvidia/nemotron-3.5-lightning` ($0.07 / $0.20 per million tokens) or `nemotron-3-nano-30b-a3b` ($0.06 / $0.24) are the cheap alternatives. The web-page reading step (M-42) needs the same check.
+
 ## 9. Data sensitivity
 
 Supplier names and prices are commercially sensitive; only item names (no prices, no suppliers) go to the model in step 4. **The internet search (M-42) sends outside the platform only the generic item name and unit**, never the project, supplier, quantity or company data, and only when the engineer asks. Uploaded price lists contain supplier prices and are kept on the platform (not purged with run payloads) until deleted; they are **visible to the Tender team** and only the uploader or an admin can delete them (M-43).

@@ -64,6 +64,8 @@ One review table: each BOQ line beside its matched template (title, unit, descri
 | 3 Choose the match | From the golden set (Q21) | Arabic, structured output | ZDR, no training | The hub's run: about 35k tokens for 83 lines | Unmeasured; the hub's figure is on a free model |
 | 6 Breakdown | From the golden set; stronger model | Arabic, construction knowledge, structured output | ZDR, no training | About 2k in / 1k out per unmatched line (assumption) | Unmeasured |
 
+Starting model (M-48, to confirm on the golden set): **DeepSeek**. Variant to decide: `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, or the stronger `deepseek-v4-pro` for the breakdown suggestions.
+
 ## 9. Data sensitivity
 
 BOQ text and template names (company know-how). Sent only through the zero-retention gateway; the library itself stays in the ERP.

@@ -67,6 +67,8 @@ The engineer sees a table of lines with section, number, description, unit, quan
 
 Budget: set after the first full run (Q25). Per-run cap: the platform default $0.50 per turn until measured.
 
+Starting model (M-48, to confirm on the golden set): **DeepSeek**. A vision variant is needed for scanned pages, `deepseek/deepseek-v4.1-flash-1017` (already working in Sprint 1) or `deepseek/deepseek-v4.1-flash`.
+
 ## 9. Data sensitivity
 
 Client BOQs are confidential and may carry prices. Files stay on our server; only the prepared text or page images of the rows the model needs go to the zero-retention provider through the gateway. Payloads are kept 7 days then purged (Sprint 1).
