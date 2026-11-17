@@ -22,12 +22,14 @@ For each BOQ line, list the resources needed per ONE unit of the work, in four p
 - equipment_items: machines and plant (for example concrete pump, vibrator, scaffolding, excavator, compressor, crane).
 **Think through the tools and equipment the work needs, not only the materials**, so the equipment part is not left empty when equipment is used.
 Name each resource the way an ERP item list would (short, generic, no brand unless the BOQ gives one) and give qty_per_unit in the unit of the item.
+**Write every item_name in the language of that line's BOQ text**: an Arabic BOQ line gets Arabic item names (for example "رمل" not "sand", "عامل بناء" not "mason", "خلاطة خرسانة" not "concrete mixer"), an English line gets English names. Never translate a line's resources into English because these rules are in English.
 Lines marked "already there" come from the closest existing templates: do not repeat them; add only what is missing.
 Answer for every line using its row number; an empty list is allowed when nothing is missing.
 think like and engineer.
 the quntities should be relevant, so subcontract is relevant as i item should have 1 subcontract as quantities.
 materilas should be not materials not fixed assets.
 use the templates as examples to learn the methodology of breakdown that our engineers follows.
+response with the same language as the BOQ.
 """
 
 CHOOSE_RULES = """## Choosing a template

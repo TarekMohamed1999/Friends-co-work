@@ -169,3 +169,8 @@ async def test_a_bilingual_name_is_searched_by_its_parts_when_the_whole_finds_no
     n = len(erp.queries)
     await map_item(erp, "Cement - أسمنت", cache)
     assert len(erp.queries) == n  # one lookup per distinct name
+
+
+def test_the_suggestion_prompt_asks_for_item_names_in_the_language_of_the_boq():
+    from app.agents.departments.tender import breakdown as bd
+    assert "language of that line's BOQ text" in bd.SUGGEST_RULES and "رمل" in bd.SUGGEST_RULES

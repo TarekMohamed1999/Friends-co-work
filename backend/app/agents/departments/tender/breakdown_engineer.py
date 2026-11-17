@@ -72,7 +72,7 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-1"
+    prompt_version = "t2-2"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},

@@ -83,7 +83,7 @@ BOQ text and template names (company know-how). Sent only through the zero-reten
 
 ## 10. Prompts
 
-Platform preamble, then: the ERP's templates are the source of truth; choose only from the shortlist given; never invent a template name; say "none" when unsure; label every breakdown line with its source; for each work item think through all four parts, **including the tools and equipment used (for example a concrete pump, vibrator, scaffolding, excavator, compressor), not only the materials** (M-37). Put machines and plant in the equipment part, and small hand tools and consumables in the materials part (M-40). Prompt version `t2-1`. Rules from `docs/template-rules.md` apply to anything named.
+Platform preamble, then: the ERP's templates are the source of truth; choose only from the shortlist given; never invent a template name; say "none" when unsure; label every breakdown line with its source; for each work item think through all four parts, **including the tools and equipment used (for example a concrete pump, vibrator, scaffolding, excavator, compressor), not only the materials** (M-37). Put machines and plant in the equipment part, and small hand tools and consumables in the materials part (M-40). The item names are written in the language of the BOQ line (Arabic BOQ, Arabic names). Prompt version `t2-2`. Rules from `docs/template-rules.md` apply to anything named.
 
 ## 11. Failure modes
 
