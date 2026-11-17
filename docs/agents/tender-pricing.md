@@ -1,6 +1,6 @@
 # Agent Spec: Tender — T5 BOQ pricing agent
 
-Nov 17, 2026 · Tarek Mohamed · Status: draft, **blocked on Q18 and Q19** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
+Nov 17, 2026 · Tarek Mohamed · Status: draft, **blocked on Q19 and on a new ERP method (Q18 answered, M-29)** · Slug `tender.pricing` · Part of [04 Problem Definition, Sprint 2](../04-problem-definition-sprint-2.md)
 
 ## 1. Purpose
 
@@ -26,7 +26,7 @@ Price each breakdown line from the company's own purchase history and show the s
 | Rate per line | List | `rate`, `currency`, `supplier`, `date`, `document` (name and link), `basis` (last, lowest, average), `alternatives`, `age_days` | The ERP document and row the rate was read from |
 | Similar-item rate | List | Same, labelled "similar item" with the item used and why | Same |
 | Flags | List | No history, price older than the limit, currency conversion used, unit conversion used | The documents involved |
-| Proposals | Write proposal | Rates written to template or Tender lines | Not defined until Q18 |
+| Proposals | Write proposal | Rates written to the **Tender's own resource rows** (material, labour, subcontract, equipment), never to the template (M-29) | Needs a new contracting method |
 
 ## 5. Steps
 
@@ -46,11 +46,11 @@ Price each breakdown line from the company's own purchase history and show the s
 | `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, by item, with supplier and date | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
-| `propose_set_rates` | Write proposal | **Not defined**: depends on Q18 (the contracting API has no such method yet) | Engineer approves |
+| `propose_set_rates` | Write proposal | `update_tender_resource_rates` (**a new contracting v1 method, an ERP change to be reviewed; it does not exist yet**) | Engineer approves |
 
 ## 7. Human approval points
 
-A table of breakdown lines with rate, supplier, date, document link, alternatives and flags; the engineer picks a different alternative or types a rate by hand before approving. Until Q18 is answered the agent shows and exports prices but writes none.
+A table of breakdown lines with rate, supplier, date, document link, alternatives and flags; the engineer picks a different alternative or types a rate by hand before approving. Until the new ERP method exists the agent shows and exports prices but writes none.
 
 ## 8. Model selection
 
@@ -88,8 +88,8 @@ Share of lines with no history; share of lines where the engineer changed the ra
 - [ ] Every shown rate equals the cited ERP document's rate (tested by replay).
 - [ ] The model never produces a price.
 - [ ] Flags appear for no history, old price and conversions.
-- [ ] No ERP write until Q18 is decided and its method exists.
+- [ ] No ERP write until the new Tender-rates method exists on the ERP and has been reviewed; then rates go to the Tender's rows only, never to a template.
 
 ## 15. Open questions
 
-Q18 where prices land and which method writes them; Q19 pricing rules; Q21 model; whether Supplier Quotations count.
+The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29); Q19 pricing rules; Q21 model; whether Supplier Quotations count.

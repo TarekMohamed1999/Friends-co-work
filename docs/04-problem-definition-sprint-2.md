@@ -114,7 +114,7 @@ Baselines are unmeasured until the first golden BOQ is timed by hand; the target
 | C1 | All model calls use zero-retention, no-training endpoints (BR-03, enforced in Sprint 1). | The free models the hub used are not allowed; model choice per agent comes from the golden set (Q21). |
 | C2 | Spreadsheet numbers are read by code, not by the model. | The model structures and judges; it never types a quantity or a rate. |
 | C3 | Templates are live as soon as they exist (Q17). | T4 writes only after approval and labels what it created; an engineer's verification marker needs an ERP change, which is Q17. |
-| C4 | The contracting v1 API has no method to set rates on a template or Tender line yet (Q18). | T5 can show and record prices, but writing them waits for Q18 and may need a new method in the contracting app. |
+| C4 | Prices belong to each Tender, not to templates (M-29). The contracting v1 API has no method to set rates on a Tender's resource rows. | T5 can show prices; writing them waits for a new contracting method (an ERP change) and, if not ready, for Q18 and may need a new method in the contracting app. |
 | C5 | Assumption: BOQ lines carry their own number and a unit that maps to an ERP UOM. | A unit with no UOM match becomes a question to the engineer, not a guess. |
 | C6 | Assumption: the engineer's session is valid for a whole run (ERP login lasts 60 hours). | Long runs do not need re-login; a run that waits for an answer expires after 24 hours (M-16). |
 | C7 | Dev VM: 4 CPU, about 9.5 GB RAM shared with the ERP. | BOQs of many hundreds of lines are processed in batches; the run engine already limits workers to two. |
@@ -128,7 +128,7 @@ Baselines are unmeasured until the first golden BOQ is timed by hand; the target
 | Few golden samples early | Medium | Accuracy cannot be proven | Use the hub's sample first; Tarek supplies more; report the sample size next to every accuracy number |
 | Zero-retention list limits strong vision/reasoning models | Medium | Higher cost or lower accuracy | Q21 discussed with the first measured results |
 | AI-created templates pollute the live library | Medium | Near-duplicate or wrong templates used in bids | Reuse-before-create (similar templates first), the hub's title rules enforced by code, creation only after approval, a visible "created by the AI" note until Q17 is decided |
-| Pricing rules are undecided (Q18, Q19) | High | T5 cannot finish | Build T5's read-and-show part first; decide rules before day 4 |
+| Pricing rules are undecided (Q19) and the write method for Tender rates does not exist yet | High | T5 cannot finish | Build T5's read-and-show part first; decide rules before day 4 |
 | Porting the hub's code brings its gaps | Medium | Hidden bugs | Port with tests; compare against the hub's saved results |
 
 ## 10. Open questions and next steps
@@ -136,7 +136,7 @@ Baselines are unmeasured until the first golden BOQ is timed by hand; the target
 | # | Question | Owner | Needed by |
 | --- | --- | --- | --- |
 | Q17 | How to mark AI-created templates until an engineer verifies them (an ERP change)? | Tarek | Day 3 (before T4) |
-| Q18 | Where do prices land: template lines, the Tender's resource lines, or both? The API has no method yet. | Tarek | Day 3 (before T5) |
+| Q18 | **Answered (M-29):** prices land on the Tender's own resource rows, not on templates. Open: the contracting method to write them (an ERP change to review). | Tarek | Day 3 (decide who adds the method) |
 | Q19 | Pricing rules: which documents count, how old a price may be, last / lowest / average, per project or company-wide. | Tarek with the Tender team | Day 3 (before T5) |
 | Q21 | Zero retention and model choice per agent. | Tarek | Day 2 (before T1 runs live) |
 | Q24 | Reuse the hub's parser, matching and title rules as the base (G4)? | Tarek | Day 2 |

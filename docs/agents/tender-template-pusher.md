@@ -18,7 +18,7 @@ After the engineer approves titles and breakdowns, create the missing Work Item 
 | --- | --- | --- | --- | --- |
 | Approved titles and breakdowns | From the review screen (by reference to the runs) | Up to 200 templates | Yes | The approved version only |
 | Tender | ERP Tender name | One | Yes | Target of the lines |
-| Mode | `with breakdown` (default) or `name only` | One | Yes | A line that has an accepted breakdown (copied or suggested by T2) is created **with its breakdown** by `create_work_item_template`, with **rate 0 on every line until it is priced** (M-28); the ERP accepts a zero rate. `name only` (`create_work_item_template_draft`) is used only for a line with no breakdown at all |
+| Mode | `with breakdown` (default) or `name only` | One | Yes | A line that has an accepted breakdown (copied or suggested by T2) is created **with its breakdown** by `create_work_item_template`, with **rate 0 on every line, permanently**: a template is never priced, because every Tender has its own prices (M-29); the ERP accepts a zero rate. `name only` (`create_work_item_template_draft`) is used only for a line with no breakdown at all |
 
 ## 4. Outputs
 
@@ -91,4 +91,4 @@ Audit events per proposal; the Quality tab's rejected and failed counts.
 
 ## 15. Open questions
 
-Q17: how to mark AI-created templates (needs an ERP change), especially important now that unpriced templates are created. Q18: where rates land; **the v1 API has no method to change rates on an existing template, so "price it later" (M-28) needs one, or the engineers price it in the ERP desk**. Until priced, a Tender line from such a template shows zero cost; the review screen and the proposal preview must say so.
+Q17: how to mark AI-created templates (needs an ERP change). Prices are not a T4 concern: templates stay at rate 0 and T5 prices the Tender's own rows (M-29).
