@@ -32,7 +32,7 @@ Price each breakdown line from the company's own purchase history and show the s
 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
-| 1 | Fetch history | Code | **Price sources (M-41), company-wide: prices from all projects count (M-45).** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
+| 1 | Fetch history | Code | **Price sources (M-41), company-wide: prices from all projects count (M-45).** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts, whose unit price per work item template is the price for the subcontract part (M-55)**; **the 2-month limit applies to contract rates too (M-44)**. Each price shows its source type |
 | 2 | Convert | Code, then human | Currency to company currency at **today's ERP exchange rate, shown to the engineer, who confirms it** (or edits it) before prices are final (M-44); unit by Item UOM conversions; both flagged |
 | 3 | Pick the rate | Code | **Default: the average** of the prices within the age limit; the engineer can switch each line to the last or the lowest price (M-44); alternatives kept |
 | 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
@@ -46,7 +46,7 @@ Price each breakdown line from the company's own purchase history and show the s
 | `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, Supplier Quotation Item, by item, with supplier and date | None |
 | `search_web_prices` | Read, **optional, engineer-triggered** (FR-PRC-02) | A web search provider, by generic item name and unit only; results shown as "web price – check" with address, date and quote; never chosen automatically | None |
 | `get_price_list_rates` | Read | Price lists uploaded to the platform (FR-PRC-03..05); a list **counts even when older than the 2-month limit, with a visible "older than the limit" warning** (M-43) | None |
-| `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1), shown as a reference | None |
+| `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1): the line's `unit_price` per `work_item_template` **is the price for the subcontract part (M-55)** | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
 | `propose_set_rates` | Write proposal | `update_tender_resource_rates` (**a new contracting v1 method; it does not exist yet; specified in [erp/01-update-tender-resource-rates.md](../erp/01-update-tender-resource-rates.md)**; the platform converts to the base currency with the engineer-confirmed rate before sending) | Engineer approves |
@@ -100,3 +100,5 @@ Share of lines with no history; share of lines where the engineer changed the ra
 ## 15. Open questions
 
 The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29). Q19 pricing rules are settled (M-41, M-44, M-45); Q21 model; whether prices older than 2 months and contract rates are shown only as a reference, and whether the 2-month limit also applies to contract rates.
+
+**Open after M-55:** which contract when several exist for a template (latest, or the engineer chooses); whether the 2-month limit (M-44) applies to a contract price; only Approved contracts count?; the contract price is per template while the breakdown is per item, so it prices the whole subcontract line of a matched template, not a single resource row. Needs ERP read access to Subcontractor Contract for the Tender roles.
