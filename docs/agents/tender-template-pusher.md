@@ -18,7 +18,7 @@ After the engineer approves titles and breakdowns, create the missing Work Item 
 | --- | --- | --- | --- | --- |
 | Approved titles and breakdowns | From the review screen (by reference to the runs) | Up to 200 templates | Yes | The approved version only |
 | Tender | ERP Tender name | One | Yes | Target of the lines |
-| Mode | `name only` or `with breakdown` | One | Yes | Name only uses `create_work_item_template_draft`; with breakdown uses `create_work_item_template` |
+| Mode | `with breakdown` (default) or `name only` | One | Yes | A line that has an accepted breakdown (copied or suggested by T2) is created **with its breakdown** by `create_work_item_template`, with **rate 0 on every line until it is priced** (M-28); the ERP accepts a zero rate. `name only` (`create_work_item_template_draft`) is used only for a line with no breakdown at all |
 
 ## 4. Outputs
 
@@ -32,7 +32,7 @@ After the engineer approves titles and breakdowns, create the missing Work Item 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
 | 1 | Plan the writes | Code | Resource items first, then templates, then Tender lines; skip anything that already exists (the ERP methods report `reused`) |
-| 2 | Check | Code | Template rules checks repeated; breakdown total equals the expected total within 0.05 (the ERP enforces it too); every item exists or is in the create list; materials with no Item are flagged and excluded |
+| 2 | Check | Code | Template rules checks repeated; for a priced breakdown the total equals the expected total within 0.05 (the ERP enforces it too); a zero-rate breakdown is sent without `expected_total`; every item exists or is in the create list; materials with no Item are flagged and excluded |
 | 3 | Propose | Code | Each write becomes a proposal in a single package (FR-APR-06) |
 | 4 | Execute on approval | Code | The platform's executor runs them in order as the approving user; a failure stops the rest and reports which ran |
 
@@ -91,4 +91,4 @@ Audit events per proposal; the Quality tab's rejected and failed counts.
 
 ## 15. Open questions
 
-Q17: how to mark AI-created templates (needs an ERP change); Q18: where rates land, and whether `create_work_item_template` is enough for priced breakdowns.
+Q17: how to mark AI-created templates (needs an ERP change), especially important now that unpriced templates are created. Q18: where rates land; **the v1 API has no method to change rates on an existing template, so "price it later" (M-28) needs one, or the engineers price it in the ERP desk**. Until priced, a Tender line from such a template shows zero cost; the review screen and the proposal preview must say so.
