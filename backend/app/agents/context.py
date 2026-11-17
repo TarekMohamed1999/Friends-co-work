@@ -38,6 +38,27 @@ class AgentContext:
     fields: dict = field(default_factory=dict)  # the form values of the run
     files: list = field(default_factory=list)  # (path, kind, filename) of the uploaded files, for code-driven agents
     output: dict | None = None  # the validated, post-processed output of this turn
+    memo: dict = field(default_factory=dict)  # code-driven agents: results kept across a question, so a replay does not pay for them again
+    model: object | None = None  # the SDK model of the agent (code-driven agents that call it with run_json)
+    model_settings: object | None = None
+    max_turns: int = 3
+
+    # ---- code-driven agents: memo and model ---------------------------------
+    def recall(self, key: str):
+        return self.memo.get(key)
+
+    def remember(self, key: str, value) -> None:
+        self.memo[key] = value
+
+    async def run_json(self, instructions: str, text: str, schema):
+        """One model call with a structured answer, for a step of a code-driven agent. Goes through the same gateway, caps and audit as any call."""
+        from agents import Agent as SdkAgent
+        from agents import Runner
+        if self.model is None:
+            raise RuntimeError("this agent has no model")
+        sdk = SdkAgent(name="step", instructions=instructions, model=self.model, output_type=schema, model_settings=self.model_settings)
+        res = await Runner.run(sdk, [{"role": "user", "content": text}], context=self, max_turns=self.max_turns)
+        return res.final_output
 
     # ---- named steps ------------------------------------------------------
     async def start_step(self, kind: str, label: str) -> int:

@@ -20,6 +20,7 @@ class AgentDefinition:
     kind: ClassVar[str] = "agent"
     can_ask: ClassVar[bool] = False  # gets the ask_user tool: the run may pause for an answer (FR-AGT-11)
     can_correct: ClassVar[bool] = False  # the user may correct a finished run in the chat; the saved input list lets it continue (FR-AGT-12)
+    uses_model: ClassVar[bool] = False  # a code-driven agent that also calls the model for some steps (ctx.run_json)
     code_driven: ClassVar[bool] = False  # the agent is code, not a model loop: the engine calls run_code (a question replays the run)
     names: ClassVar[dict[str, str]]
     descriptions: ClassVar[dict[str, str]] = {"en": "", "ar": ""}

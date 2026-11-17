@@ -12,15 +12,13 @@ from app.agents.base import AgentDefinition
 from app.agents.context import AgentContext
 from app.agents.departments.tender import uom
 from app.agents.departments.tender.boq_sheet import BoqLine, boq_sheet_names, parse_boq
+from app.agents.departments.tender.erp_reads import V1, is_session_error, read_templates
 from app.agents.departments.tender.text import normalise_text
 from app.agents.registry import register
 from app.erp.errors import ErpError
 from app.services.intake import IntakeError
 
-V1 = "contracting.contracting.api.external.v1."
 SHEET_KINDS = ("xlsx", "xls", "ods", "csv")
-TEMPLATE_PAGE = 100  # the ERP's largest page
-MAX_TEMPLATE_PAGES = 30
 
 
 class Evidence(BaseModel):
@@ -82,20 +80,13 @@ class BoqParseOutput(BaseModel):
 
 async def known_uoms(erp, warnings: list[WarningOut]) -> list[str]:
     """The units the ERP's own templates use (the UOM list itself is not readable by Tender roles, S12)."""
-    names: set[str] = set()
     try:
-        for page in range(MAX_TEMPLATE_PAGES):
-            res = await erp.read_method(V1 + "list_work_item_templates", limit=TEMPLATE_PAGE, start=page * TEMPLATE_PAGE)
-            rows = (res or {}).get("data") or []
-            names.update(r["uom"] for r in rows if r.get("uom"))
-            if len(rows) < TEMPLATE_PAGE:
-                break
+        return sorted({r["uom"] for r in await read_templates(erp) if r.get("uom")})
     except ErpError as e:
-        if e.type in ("SessionExpired", "AuthenticationError"):
+        if is_session_error(e):
             raise
         warnings.append(WarningOut(type="units_unverified", message="The ERP's unit list could not be read, so units are not checked against it."))
         return []
-    return sorted(names)
 
 
 def _line_out(line: BoqLine, uoms: dict[str, str | None]) -> LineOut:

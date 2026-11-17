@@ -214,11 +214,23 @@ async def _run_model_loop(run_id: uuid.UUID, enc_token: bytes, p: dict, actx: Ag
             await db.commit()
 
     if defn.code_driven:  # no model loop: the agent's own code reads the file and may ask questions (a question replays the run)
-        async with actx.step("other", "Reading the BOQ"):
-            try:
-                actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
-            except RunPaused:  # waiting for the user is not a failure: the step ends normally and the run resumes later
-                pass
+        token = None
+        if getattr(defn, "uses_model", False):  # some steps call the model: same context, caps and gateway as a model run
+            actx.model = build_model(conn, p["model_id"], p["agent_timeout"])
+            actx.model_settings = ModelSettings(temperature=float(p["temperature"]) if p["temperature"] is not None else None, max_tokens=p["max_tokens"])
+            token = llm_context.set_context(CallContext(run_id=run_id, agent_id=p["agent_id"], user_id=p["user_id"], department_id=p["department_id"],
+                                                        connection_id=conn.id, run_cost_cap_usd=p["cap"]))
+        if isinstance(p["state"], dict):
+            actx.memo = dict(p["state"])
+        try:
+            async with actx.step("other", defn.step_label(actx) if hasattr(defn, "step_label") else "Reading the BOQ"):
+                try:
+                    actx.output = await asyncio.wait_for(defn.run_code(actx), p["timeout"])
+                except RunPaused:  # waiting for the user is not a failure: the step ends normally and the run resumes later
+                    pass
+        finally:
+            if token is not None:
+                llm_context.reset_context(token)
         return None
     model = build_model(conn, p["model_id"], p["agent_timeout"])
     can_ask = bool(getattr(defn, "can_ask", False))
@@ -260,7 +272,7 @@ async def _finish(run_id: uuid.UUID, actx: AgentContext, result, status: str, er
         elapsed = int((time.monotonic() - t0) * 1000)
         if status == "completed" and actx.pending_question is not None:
             # waiting for the user: a model run saves its input list so it can continue; a code-driven run replays from the answers
-            run.status, run.state = "awaiting_input", (result.to_input_list() if result is not None else None)
+            run.status, run.state = "awaiting_input", (result.to_input_list() if result is not None else (actx.memo or None))
             run.latency_ms = (run.latency_ms or 0) + elapsed
             await db.commit()
             await run_events.publish(run_id, "run.waiting")
