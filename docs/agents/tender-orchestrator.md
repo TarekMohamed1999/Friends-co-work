@@ -53,7 +53,7 @@ No read or write tools of its own on the ERP.
 
 ## 7. Human approval points
 
-One package screen; the engineer approves per line or in bulk; any ERP write is still its own proposal that runs only after this approval. A question from any child run appears on this screen. A correction typed in chat produces a new version of the affected part, withdraws the old proposals, and is stored as feedback.
+One package screen; **approval is per line** (M-52): each line has its own approved mark, and a **"select all without flags"** action ticks every line that has no open flag, so clean lines are quick and the time goes to the flagged ones. **Push approved** and **Add all to Tender** act on the ticked lines only. Approved marks are saved with the result, so a review can be left and continued later. Any ERP write is still its own proposal that runs only after this approval. A question from any child run appears on this screen. A correction typed in chat produces a new version of the affected part, withdraws the old proposals, and is stored as feedback.
 
 ## 8. Model selection
 

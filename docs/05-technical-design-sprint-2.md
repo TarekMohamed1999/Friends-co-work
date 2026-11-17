@@ -192,7 +192,7 @@ T2 per spec with the shortlist from C26. T5 per spec with price history read by 
 The pipeline (C25) as an agent definition whose "model loop" is the coded pipeline; the chat is the department orchestrator (`tender.orchestrator`) with tools that start the pipeline or an agent, answer "what can you do", and report on a run. Chat input accepts one file. When no agent is runnable the chat stays disabled (Sprint 1 behaviour).
 
 ### C31 Frontend
-The question card, chat panel and version selector on the agent page (mockup layout confirmed in M-16); the **BOQ review screen** (table with section groups, per-line match, breakdown, price and flags, a "needs attention" filter, inline edit, bulk approve, jump to source; **for a proposed template, add, edit and remove breakdown lines with an ERP item picker backed by `list_item_options`, M-35**, with **Push** and **Push approved** buttons, M-33/M-34); package approval progress. Arabic and RTL throughout; on phones the table becomes cards. Large BOQs render in pages of 50 lines to stay responsive.
+The question card, chat panel and version selector on the agent page (mockup layout confirmed in M-16); the **BOQ review screen** (table with section groups, per-line match, breakdown, price and flags, a "needs attention" filter, inline edit, **per-line approval with a "select all without flags" action (M-52)**, jump to source; **for a proposed template, add, edit and remove breakdown lines with an ERP item picker backed by `list_item_options`, M-35**, with **Push** and **Push approved** buttons, M-33/M-34); package approval progress. Arabic and RTL throughout; on phones the table becomes cards. Large BOQs render in pages of 50 lines to stay responsive.
 
 ## 7. API surface (new or changed)
 
