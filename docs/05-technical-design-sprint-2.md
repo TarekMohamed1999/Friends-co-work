@@ -406,3 +406,7 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 
 **UI restructure (Tarek, Nov 17).** The proposed templates are shown as **one card per work item**: title, BOQ text, unit, approve and Push at the top, then its breakdown in four sections (materials, labour, subcontract, equipment), each with its own lines, counts and "Add to …" picker. On the agent page the inputs sit in a **horizontal bar** at the top with the Run button at its end, and the agent's to-do list is a **horizontal step line with titles**; questions, the result and the chat follow below, full width.
 - **Progress names the stage (same day):** for an agent with `plan_steps`, each to-do item is also the run's running step (`AgentContext._open_stage`, `stage_close`), replacing the single generic step; a paused run closes its stage normally, a failed one marks it failed. The Review card shows the running stage instead of only "working".
+
+### Department Runs tab (Nov 17, 2026)
+
+- The tab was a static placeholder (BRD §8 "department run history"). It now calls `GET /runs?department=<slug>` (new filter; returns `agent_name_en/ar`; child runs hidden; the last 50; a user sees their own runs, an admin all) and links each row to `/d/:dept/a/:agent?run=:id`. Tests: backend 253, frontend 67.

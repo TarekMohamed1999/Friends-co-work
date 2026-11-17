@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.redis import redis
 from app.core.security import encrypt
 from app.erp.errors import ErpError
-from app.models import Agent, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
+from app.models import Agent, Department, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
 from app.services import audit, intake, run_events, runs, versions
 
 router = APIRouter(prefix="/api/v1")
@@ -72,16 +72,19 @@ async def start_run(slug: str, request: Request, agent: Agent = Depends(require_
 
 
 @router.get("/runs")
-async def list_runs(agent: str | None = None, status: str | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    q = select(Run, Agent.slug).join(Agent, Agent.id == Run.agent_id).order_by(Run.created_at.desc()).limit(50)
+async def list_runs(agent: str | None = None, status: str | None = None, department: str | None = None,
+                    user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    q = (select(Run, Agent).join(Agent, Agent.id == Run.agent_id).where(Run.parent_run_id.is_(None)).order_by(Run.created_at.desc()).limit(50))
+    if department:
+        q = q.join(Department, Department.id == Agent.department_id).where(Department.slug == department)
     if not user.is_admin:
         q = q.where(Run.user_id == user.id)
     if agent:
         q = q.where(Agent.slug == agent)
     if status:
         q = q.where(Run.status == status)
-    return [{"id": str(r.id), "agent": slug, "status": r.status, "summary": r.summary, "created_at": run_events.iso(r.created_at),
-             "cost_usd": float(r.cost_usd)} for r, slug in (await db.execute(q)).all()]
+    return [{"id": str(r.id), "agent": a.slug, "agent_name_en": a.name_en, "agent_name_ar": a.name_ar, "status": r.status, "summary": r.summary,
+             "created_at": run_events.iso(r.created_at), "cost_usd": float(r.cost_usd)} for r, a in (await db.execute(q)).all()]
 
 
 @router.get("/runs/{run_id}")

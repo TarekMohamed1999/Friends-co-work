@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, FileText, Lock } from 'lucide-react'
+import { ArrowRight, Bot, FileText, History } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
@@ -7,7 +7,8 @@ import type { AgentCard } from '@/api/types'
 import { ApprovalsList } from '@/pages/ApprovalsPage'
 import { EmptyState, ErrorNote, LetterBadge, PageHeader } from '@/components/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useDepartmentPage } from '@/hooks/queries'
+import { Badge } from '@/components/ui/badge'
+import { useDepartmentPage, useDepartmentRuns } from '@/hooks/queries'
 import { pick } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,31 @@ export function AgentCardView({ deptSlug, card }: { deptSlug: string; card: Agen
     <Link to={`/d/${deptSlug}/a/${card.slug}`} className={cn(base, 'shadow-xs transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none')}>{body}</Link>
   ) : (
     <div aria-disabled="true" className={cn(base, 'opacity-60')}>{body}</div>
+  )
+}
+
+/** The department's recent runs, newest first; each opens its agent page on that run. */
+export function RunsList({ dept }: { dept: string }) {
+  const { t, i18n } = useTranslation()
+  const { data, isLoading, error } = useDepartmentRuns(dept)
+  if (isLoading) return <p className="text-sm text-muted-foreground">{t('common.wait')}</p>
+  if (error) return <ErrorNote message={t('common.loadError')} />
+  if (!data || data.length === 0) return <EmptyState icon={History} title={t('departments.runsTitle')} text={t('departments.runsText')} />
+  return (
+    <ul className="flex flex-col gap-3">
+      {data.map((r) => (
+        <li key={r.id}>
+          <Link to={`/d/${dept}/a/${r.agent}?run=${r.id}`} className="flex flex-col gap-1.5 rounded-xl border bg-card p-4 shadow-xs transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold">{pick({ name_en: r.agent_name_en, name_ar: r.agent_name_ar }, 'name', i18n.language)}</span>
+              <Badge variant={r.status === 'failed' || r.status === 'blocked' ? 'destructive' : 'secondary'}>{t(`run.status.${r.status}`, { defaultValue: r.status })}</Badge>
+              <span className="ms-auto text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString(i18n.language)}</span>
+            </span>
+            {r.summary && <span className="line-clamp-2 text-sm text-muted-foreground">{r.summary}</span>}
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -84,7 +110,7 @@ export default function DepartmentPage() {
         <TabsContent value="chat" className="pt-6">
           <EmptyState icon={Bot} title={t('departments.chatTitle')} text={data.chat_enabled ? t('departments.chatSoon') : t('departments.chatDisabled')} />
         </TabsContent>
-        <TabsContent value="runs" className="pt-6"><EmptyState icon={Lock} title={t('departments.runsTitle')} text={t('departments.runsText')} /></TabsContent>
+        <TabsContent value="runs" className="pt-6"><RunsList dept={dept} /></TabsContent>
         <TabsContent value="approvals" className="pt-6"><ApprovalsList department={dept} /></TabsContent>
       </Tabs>
     </div>

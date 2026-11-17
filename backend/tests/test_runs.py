@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core import queue
 from app.core import redis as cwredis
 from app.core.security import encrypt
-from app.models import Agent, AgentGrant, AuditEvent, LlmCall, ModelConnection, ProposedAction, Run, RunPlanItem, RunStep, ToolCall, User
+from app.models import Agent, AgentGrant, AuditEvent, Department, LlmCall, ModelConnection, ProposedAction, Run, RunPlanItem, RunStep, ToolCall, User
 from app.services import runs, seed
 from tests.helpers import ERP, login
 
@@ -207,3 +207,13 @@ async def test_a_model_run_that_never_wrote_a_plan_gets_one_from_its_steps(clien
     plan = (await dbs.execute(select(RunPlanItem).order_by(RunPlanItem.seq))).scalars().all()
     assert plan and {p.state for p in plan} == {"done"}
 
+
+async def test_the_department_runs_list_filters_by_department_and_names_the_agent(client, dbs, setup):
+    respx.post(LLM).mock(side_effect=[completion({"content": json.dumps(FINAL)})])
+    await start(client, setup)
+    (fn, (rid, token)), = setup["jobs"]
+    await runs.execute(__import__("uuid").UUID(rid), token)
+    dept = (await dbs.execute(select(Department).where(Department.id == setup["agent"].department_id))).scalar_one()
+    mine = (await client.get(f"/api/v1/runs?department={dept.slug}")).json()
+    assert [r["id"] for r in mine] == [rid] and mine[0]["agent_name_en"] and mine[0]["agent_name_ar"]
+    assert (await client.get("/api/v1/runs?department=no-such-department")).json() == []

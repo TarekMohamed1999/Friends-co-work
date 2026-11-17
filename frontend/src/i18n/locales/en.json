@@ -70,8 +70,8 @@
     "chatTitle": "Department chat",
     "chatSoon": "Chat with this department's agents is coming soon.",
     "chatDisabled": "Chat becomes available once an agent in this department is ready for you.",
-    "runsTitle": "Runs",
-    "runsText": "The runs of this department's agents will be listed here.",
+    "runsTitle": "No runs yet",
+    "runsText": "When someone runs one of this department's agents, the run is listed here. Open an agent from the Agents tab to start one.",
     "approvalsTitle": "Approvals",
     "approvalsText": "Drafts proposed by this department's agents will wait here for your approval."
   },

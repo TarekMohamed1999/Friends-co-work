@@ -44,6 +44,10 @@ export const usePickableModels = (connectionId: string | null, capabilities: str
     retry: noRetry4xx,
   })
 
+export interface RunRow { id: string; agent: string; agent_name_en: string; agent_name_ar: string; status: string; summary: string | null; created_at: string; cost_usd: number }
+export const useDepartmentRuns = (department: string) =>
+  useQuery({ queryKey: ['runs', department], queryFn: () => api.get<RunRow[]>(`${V1}/runs?department=${encodeURIComponent(department)}`), retry: noRetry4xx, refetchInterval: 15_000 })
+
 export const useProposals = (status?: string) =>
   useQuery({ queryKey: ['proposals', status ?? 'all'], queryFn: () => api.get<Proposal[]>(`${V1}/proposals${status ? `?status=${status}` : ''}`), retry: noRetry4xx, refetchInterval: 60_000 })
 
