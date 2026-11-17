@@ -474,7 +474,9 @@
     "stateFailed": "Not created. The ERP said: {{message}}",
     "stateWaiting": "Waiting to be created",
     "pushing": "Creating {{count}} template(s) in the ERP. This can take a few seconds…",
-    "pushingShort": "Creating…"
+    "pushingShort": "Creating…",
+    "sentField": "Sent to ERP as template",
+    "saveAuto": "Your changes are saved when you push."
   },
   "breakdown": {
     "searchItem": "Search an ERP item by code or name",
@@ -539,7 +541,8 @@
     "styleName": {
       "self": "self implementation",
       "subcontract": "subcontract"
-    }
+    },
+    "sentCount": "Sent to ERP: {{done}} of {{total}} proposed templates"
   },
   "pricing": {
     "rules": "Prices from the last {{days}} days, in {{currency}}.",

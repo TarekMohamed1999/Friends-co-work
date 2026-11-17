@@ -474,7 +474,9 @@
     "stateFailed": "لم يُنشأ. رد النظام: {{message}}",
     "stateWaiting": "في انتظار الإنشاء",
     "pushing": "جارٍ إنشاء {{count}} قالب في النظام. قد يستغرق ذلك بضع ثوانٍ…",
-    "pushingShort": "جارٍ الإنشاء…"
+    "pushingShort": "جارٍ الإنشاء…",
+    "sentField": "أُرسل إلى النظام كقالب",
+    "saveAuto": "تُحفظ تعديلاتك عند الدفع."
   },
   "breakdown": {
     "searchItem": "ابحث عن صنف في النظام بالكود أو الاسم",
@@ -539,7 +541,8 @@
     "styleName": {
       "self": "تنفيذ ذاتي",
       "subcontract": "مقاول باطن"
-    }
+    },
+    "sentCount": "أُرسل إلى النظام: {{done}} من {{total}} قالبًا مقترحًا"
   },
   "pricing": {
     "rules": "أسعار آخر {{days}} يومًا، بعملة {{currency}}.",

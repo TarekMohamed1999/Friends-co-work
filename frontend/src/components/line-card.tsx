@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ItemPrice, MatchLine, RunProposal, TitleLine } from '@/api/types'
 import { BreakdownEditor, PARTS } from '@/components/breakdown'
 import { PriceCell } from '@/components/pricing'
-import { PushState } from '@/components/templates'
+import { PushState, SentField } from '@/components/templates'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -56,13 +56,15 @@ export function LineCard({ line, tpl, prices, readOnly, locked, dirtyTpl, push, 
 }) {
   const { t } = useTranslation()
   const proposed = line.needs_template && tpl !== undefined
+  const sent = push?.status === 'executed' // created in the ERP: the item shows it and is locked
+  const lock = readOnly || sent
   const attention = line.status === 'check' || line.status === 'suggested' || line.status === 'none' || line.problems.length > 0 || !!tpl?.hints.length
   const cost = unitCost(tpl, prices)
   return (
-    <li className={cn('flex flex-col gap-3 rounded-2xl border p-4', tpl?.blocked ? 'border-destructive/40 bg-destructive/5' : attention ? 'bg-gold-soft/40' : 'bg-card')}>
+    <li className={cn('flex flex-col gap-3 rounded-2xl border p-4', sent ? 'border-success/40 bg-success-soft/30' : tpl?.blocked ? 'border-destructive/40 bg-destructive/5' : attention ? 'bg-gold-soft/40' : 'bg-card')}>
       <div className="flex flex-wrap items-start gap-3">
         {proposed ? (
-          <Checkbox className="mt-1" aria-label={t('templates.approveLine', { no: line.boq_item_no })} checked={tpl.approved} disabled={readOnly || tpl.blocked || dirtyTpl || tpl.decision === 'reuse'} onCheckedChange={(c) => onTpl({ approved: c === true })} />
+          <Checkbox className="mt-1" aria-label={t('templates.approveLine', { no: line.boq_item_no })} checked={tpl.approved} disabled={lock || tpl.blocked || dirtyTpl || tpl.decision === 'reuse'} onCheckedChange={(c) => onTpl({ approved: c === true })} />
         ) : (
           <Checkbox className="mt-1" aria-label={t('templates.approveLine', { no: line.boq_item_no })} checked={line.approved} disabled={readOnly || line.needs_template} onCheckedChange={(c) => onMatch({ approved: c === true })} />
         )}
@@ -75,8 +77,8 @@ export function LineCard({ line, tpl, prices, readOnly, locked, dirtyTpl, push, 
         {proposed && tpl.decision === 'new' ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground">{t('review.proposedTitle')}</span>
-            <Input aria-label={t('templates.titleOf', { no: line.boq_item_no })} dir="auto" className="min-w-60 flex-1 font-medium" value={tpl.template_name} readOnly={readOnly} onChange={(e) => onTpl({ template_name: e.target.value, approved: false })} />
-            {!readOnly && <Button type="button" variant="outline" className="h-10 gap-1.5" disabled={locked || tpl.blocked || dirtyTpl} onClick={onPush}><Upload className="size-4" aria-hidden />{t('templates.push')}</Button>}
+            <Input aria-label={t('templates.titleOf', { no: line.boq_item_no })} dir="auto" className="min-w-60 flex-1 font-medium" value={tpl.template_name} readOnly={lock} onChange={(e) => onTpl({ template_name: e.target.value, approved: false })} />
+            {!lock && <Button type="button" variant="outline" className="h-10 gap-1.5" disabled={locked || tpl.blocked || dirtyTpl} onClick={onPush}><Upload className="size-4" aria-hidden />{t('templates.push')}</Button>}
           </div>
         ) : proposed ? (
           <p className="text-sm font-medium" dir="auto">{t('templates.reuse', { name: tpl.existing_template })}</p>
@@ -94,6 +96,7 @@ export function LineCard({ line, tpl, prices, readOnly, locked, dirtyTpl, push, 
           </div>
         )}
         {push && <PushState p={push} />}
+        {sent && <SentField name={push!.result_name ?? ''} />}
         {line.problems.map((p, i) => <span key={i} className="block text-xs text-gold-text">{p}</span>)}
         {tpl?.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
         {tpl?.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
@@ -101,7 +104,7 @@ export function LineCard({ line, tpl, prices, readOnly, locked, dirtyTpl, push, 
       </div>
 
       {proposed && tpl.decision === 'new' ? (
-        <BreakdownEditor lines={tpl.breakdown} readOnly={readOnly} onChange={(b) => onTpl({ breakdown: b, approved: false })} prices={prices} onPrice={onPrice} />
+        <BreakdownEditor lines={tpl.breakdown} readOnly={lock} onChange={(b) => onTpl({ breakdown: b, approved: false })} prices={prices} onPrice={onPrice} />
       ) : prices.length > 0 ? (
         <PriceList prices={prices} readOnly={readOnly} onPrice={onPrice} />
       ) : null}

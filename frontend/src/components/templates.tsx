@@ -15,7 +15,7 @@ import { messageOf } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 export type Target = { numbers: string[]; approved: boolean }
-const CONTENT: (keyof TitleLine)[] = ['template_name', 'breakdown', 'uom', 'description']
+const CONTENT: (keyof TitleLine)[] = ['template_name', 'uom', 'description'] // a changed title needs the server's checks before approving or pushing; the breakdown checks run on the screen
 
 /** Edits of proposed templates, kept until saved. A line whose content changed cannot be approved or pushed until the server has checked it again. */
 /** The breakdown checks of the server (no ERP item, no quantity), run on the screen too, so a warning goes away as soon as its cause is fixed. The server checks again on Save. */
@@ -55,6 +55,12 @@ export function pushStates(proposals: RunProposal[] | undefined): Record<string,
   return out
 }
 
+/** The field that says an item is in the ERP: shown on the item once its template was created, with the template's name. */
+export function SentField({ name }: { name: string }) {
+  const { t } = useTranslation()
+  return <p role="status" className="flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm font-semibold text-success"><Check className="size-4" aria-hidden />{t('templates.sentField')}: <span dir="auto">{name}</span></p>
+}
+
 export function PushState({ p }: { p: RunProposal }) {
   const { t } = useTranslation()
   if (p.status === 'executed') return <span role="status" className="flex items-center gap-1.5 text-xs font-medium text-success"><Check className="size-3.5" aria-hidden />{t('templates.stateCreated', { name: p.result_name ?? '' })}</span>
@@ -84,30 +90,32 @@ export function TitleTable({ lines, readOnly, locked, changedContent, onEdit, on
       <ul className="flex flex-col gap-4">
         {lines.map((l) => {
           const dirtyLine = changedContent(l.boq_item_no)
+          const sent = pushes?.[l.boq_item_no]?.status === 'executed' // created in the ERP: the card is done and locked
           return (
-            <li key={l.boq_item_no} className={cn('flex flex-col gap-3 rounded-2xl border p-4', l.blocked ? 'border-destructive/40 bg-destructive/5' : l.hints.length ? 'bg-gold-soft/40' : 'bg-card')}>
+            <li key={l.boq_item_no} className={cn('flex flex-col gap-3 rounded-2xl border p-4', sent ? 'border-success/40 bg-success-soft/30' : l.blocked ? 'border-destructive/40 bg-destructive/5' : l.hints.length ? 'bg-gold-soft/40' : 'bg-card')}>
               <div className="flex flex-wrap items-start gap-3">
-                <Checkbox className="mt-3" aria-label={t('templates.approveLine', { no: l.boq_item_no })} checked={l.approved} disabled={readOnly || l.blocked || dirtyLine || l.decision === 'reuse'}
+                <Checkbox className="mt-3" aria-label={t('templates.approveLine', { no: l.boq_item_no })} checked={l.approved} disabled={readOnly || sent || l.blocked || dirtyLine || l.decision === 'reuse'}
                   onCheckedChange={(c) => onEdit(l.boq_item_no, { approved: c === true })} />
                 <span dir="ltr" className="mt-2.5 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold">{l.boq_item_no}</span>
                 <div className="min-w-60 flex-1">
                   {l.decision === 'reuse' ? (
                     <p className="mt-2 text-sm font-medium" dir="auto">{t('templates.reuse', { name: l.existing_template })}</p>
                   ) : (
-                    <Input aria-label={t('templates.titleOf', { no: l.boq_item_no })} dir="auto" className="font-medium" value={l.template_name} readOnly={readOnly} onChange={(e) => onEdit(l.boq_item_no, { template_name: e.target.value, approved: false })} />
+                    <Input aria-label={t('templates.titleOf', { no: l.boq_item_no })} dir="auto" className="font-medium" value={l.template_name} readOnly={readOnly || sent} onChange={(e) => onEdit(l.boq_item_no, { template_name: e.target.value, approved: false })} />
                   )}
                   <p dir="auto" className="mt-1 line-clamp-3 text-xs text-muted-foreground" title={l.source_text}>{l.source_text}</p>
                 </div>
                 <span dir="ltr" className="mt-2.5 text-sm text-muted-foreground">{l.uom ?? '—'}</span>
-                {!readOnly && l.decision === 'new' && (
+                {!readOnly && !sent && l.decision === 'new' && (
                   <Button type="button" variant="outline" className="h-10" disabled={locked || l.blocked || dirtyLine} onClick={() => onPush({ numbers: [l.boq_item_no], approved: false })}>{t('templates.push')}</Button>
                 )}
               </div>
               {pushes?.[l.boq_item_no] && <PushState p={pushes[l.boq_item_no]} />}
+              {sent && <SentField name={pushes![l.boq_item_no].result_name ?? ''} />}
               {l.problems.map((p, i) => <span key={i} className="flex items-start gap-1 text-xs text-destructive"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{p}</span>)}
               {l.hints.map((h, i) => <span key={i} className="block text-xs text-gold-text">{h}</span>)}
               {dirtyLine && <span className="block text-xs text-muted-foreground">{t('templates.saveToCheck')}</span>}
-              {l.decision === 'new' && <BreakdownEditor lines={l.breakdown} readOnly={readOnly} onChange={(b) => onEdit(l.boq_item_no, { breakdown: b, approved: false })} />}
+              {l.decision === 'new' && <BreakdownEditor lines={l.breakdown} readOnly={readOnly || sent} onChange={(b) => onEdit(l.boq_item_no, { breakdown: b, approved: false })} />}
             </li>
           )
         })}
@@ -128,6 +136,10 @@ export function TitleResult({ runId, output, readOnly, onSaved, proposals }: { r
     onSuccess: () => { clear(); setError(''); onSaved?.() },
     onError: (e) => setError(messageOf(e, t)),
   })
+  const pushAfterSave = async (tg: Target) => { // a fix needs no separate Save: the screen saves, then the server's own check runs in the confirmation
+    if (dirty) { try { await save.mutateAsync() } catch { return } }
+    setTarget(tg)
+  }
   const approveClean = () => merged.forEach((l) => { if (!l.blocked && l.hints.length === 0 && l.decision === 'new' && !l.approved) edit(l.boq_item_no, { approved: true }) })
   return (
     <div className="flex flex-col gap-4">
@@ -135,11 +147,11 @@ export function TitleResult({ runId, output, readOnly, onSaved, proposals }: { r
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className="h-11" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{t('templates.save')}</Button>
-          {dirty && <span className="text-xs text-muted-foreground">{t('templates.saveFirst')}</span>}
+          {dirty && <span className="text-xs text-muted-foreground">{t('templates.saveAuto')}</span>}
         </div>
       )}
       {error && <ErrorNote message={error} />}
-      <TitleTable lines={merged} readOnly={readOnly} locked={dirty} changedContent={changedContent} onEdit={edit} onPush={setTarget} onApproveClean={approveClean} pushes={pushStates(proposals)} />
+      <TitleTable lines={merged} readOnly={readOnly} locked={save.isPending} changedContent={changedContent} onEdit={edit} onPush={pushAfterSave} onApproveClean={approveClean} pushes={pushStates(proposals)} />
       {merged.length > 0 && merged.every((l) => l.blocked || l.decision === 'reuse') && <p className="text-sm text-muted-foreground">{t('templates.noneReady')}</p>}
       {result && <PushOutcome result={result} />}
       {target && <PushDialog runId={runId} target={target} onChanged={onSaved} onClose={() => setTarget(null)} onDone={(r) => { setResult(r); setTarget(null); onSaved?.() }} />}

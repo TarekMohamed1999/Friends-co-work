@@ -23,8 +23,9 @@ describe('TitleResult', () => {
     expect(pushes[0]).toBeEnabled()
     expect(pushes[1]).toBeDisabled()
   })
-  it('approve all without flags ticks only clean lines, and saving makes a new version before pushing is possible', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(json(200, { version: 2 }))
+  it('approve all without flags ticks only clean lines, and Push saves the changes first, then opens the confirmation', async () => {
+    const plan = { create: [{ key: '1', title: 'عنوان 1', uom: 'Cubic Meter', category: null, lines: 2 }], blocked: [], done: [], skipped: [] }
+    const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve(url.endsWith('/push/preview') ? json(200, plan) : json(200, { version: 2 })))
     vi.stubGlobal('fetch', fetchMock)
     const saved = vi.fn()
     renderWith(<TitleResult runId="r1" readOnly={false} onSaved={saved} output={out([line('1'), line('2', { hints: ['words not in the BOQ text: x'] }), line('3', { decision: 'reuse', existing_template: 'T' })])} />)
@@ -32,12 +33,21 @@ describe('TitleResult', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve all without flags' }))
     expect(screen.getByLabelText('Approve line 1')).toBeChecked()
     expect(screen.getByLabelText('Approve line 2')).not.toBeChecked() // it has a hint to read first
-    expect(screen.getByRole('button', { name: /Push approved/ })).toBeDisabled() // unsaved
-    expect(screen.getByText('Save your changes before pushing.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(saved).toHaveBeenCalled())
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/runs/r1/output')
+    expect(screen.getByRole('button', { name: /Push approved/ })).toBeEnabled() // no separate Save needed
+    expect(screen.getByText('Your changes are saved when you push.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Push approved/ }))
+    expect(await screen.findByText('Create these templates in the ERP?')).toBeInTheDocument()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/runs/r1/output') // saved first
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).output.lines[0].approved).toBe(true)
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/v1/runs/r1/push/preview') // then the server's own check
+    expect(saved).toHaveBeenCalled()
+  })
+  it('an item that was created in the ERP shows it as a field and is locked', () => {
+    const sent = { id: 'p1', action: 'create_work_item_template', doctype: 'Work Item Template V2', preview: { key: '1' } as never, status: 'executed', result_name: 'عنوان القالب الجديد', erp_error: null }
+    renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1', { approved: true }), line('2')])} proposals={[sent]} />)
+    expect(screen.getByText(/Sent to ERP as template/)).toHaveTextContent('عنوان القالب الجديد')
+    expect(screen.getByLabelText('Approve line 1')).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Push' })).toHaveLength(1) // only the item not sent yet can be pushed
   })
   it('Push opens a confirmation with exactly what will be created, and confirming sends confirmed:true', async () => {
     const plan = { create: [{ key: '1', title: 'عنوان 1', uom: 'Cubic Meter', category: null, lines: 2 }], blocked: [], done: [], skipped: [] }

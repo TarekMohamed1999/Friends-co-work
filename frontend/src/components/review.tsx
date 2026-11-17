@@ -51,6 +51,10 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
     onSuccess: () => { setMatchEdits({}); tpl.clear(); setPriceEdits({}); setError(''); onSaved?.() },
     onError: (e) => setError(messageOf(e, t)),
   })
+  const afterSave = async (go: () => void) => { // pushing or adding needs the saved state: save first, then open the confirmation (the server checks again there)
+    if (dirty) { try { await save.mutateAsync() } catch { return } }
+    go()
+  }
   const approveClean = () => {
     lines.forEach((l) => { if (!needsAttention(l) && !l.needs_template && !l.approved) editMatch(l.boq_item_no, { approved: true }) })
     tpl.merged.forEach((l) => { if (!l.blocked && l.hints.length === 0 && l.decision === 'new' && !l.approved) tpl.edit(l.boq_item_no, { approved: true }) })
@@ -70,6 +74,9 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span dir="auto">{t('review.gaps', { items: output.material_gaps.join(', ') })}</span>
         </p>
       )}
+      {tpl.merged.some((l) => l.decision === 'new') && (
+        <p role="status" className="text-sm text-muted-foreground">{t('review.sentCount', { done: tpl.merged.filter((l) => pushStates(run.proposals)[l.boq_item_no]?.status === 'executed').length, total: tpl.merged.filter((l) => l.decision === 'new').length })}</p>
+      )}
       {run.package && run.package.total > 0 && (
         <p role="status" className="text-sm text-muted-foreground">{t('review.package', { done: run.package.executed, total: run.package.total })}{run.package.failed > 0 ? ` · ${t('review.packageFailed', { count: run.package.failed })}` : ''}</p>
       )}
@@ -77,9 +84,9 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className="h-11" onClick={approveClean}>{t('templates.selectAll')}</Button>
           <Button type="button" variant="outline" className="h-11" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{t('templates.save')}</Button>
-          {pricing && <Button type="button" className="h-11 gap-2" disabled={dirty || tpl.merged.filter((l) => l.approved).length === 0} onClick={() => setTarget({ numbers: [], approved: true })}><Upload className="size-4" aria-hidden />{t('templates.pushApproved', { count: tpl.merged.filter((l) => l.approved).length })}</Button>}
-          <Button type="button" className="h-11 gap-2" disabled={dirty || approvedLines === 0} onClick={() => setAdding(true)}><ListPlus className="size-4" aria-hidden />{t('review.addAll')}</Button>
-          {dirty && <span className="text-xs text-muted-foreground">{t('templates.saveFirst')}</span>}
+          {pricing && <Button type="button" className="h-11 gap-2" disabled={save.isPending || tpl.merged.filter((l) => l.approved).length === 0} onClick={() => void afterSave(() => setTarget({ numbers: [], approved: true }))}><Upload className="size-4" aria-hidden />{t('templates.pushApproved', { count: tpl.merged.filter((l) => l.approved).length })}</Button>}
+          <Button type="button" className="h-11 gap-2" disabled={save.isPending || approvedLines === 0} onClick={() => void afterSave(() => setAdding(true))}><ListPlus className="size-4" aria-hidden />{t('review.addAll')}</Button>
+          {dirty && <span className="text-xs text-muted-foreground">{t('templates.saveAuto')}</span>}
         </div>
       )}
       {error && <ErrorNote message={error} />}
@@ -94,9 +101,9 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
             {visible.map((l) => {
               const tl = tpl.merged.find((x) => x.boq_item_no === l.boq_item_no)
               return (
-                <LineCard key={l.boq_item_no} line={l} tpl={tl} prices={prices.filter((p) => p.lines.includes(l.boq_item_no))} readOnly={readOnly} locked={dirty} dirtyTpl={tpl.changedContent(l.boq_item_no)}
+                <LineCard key={l.boq_item_no} line={l} tpl={tl} prices={prices.filter((p) => p.lines.includes(l.boq_item_no))} readOnly={readOnly} locked={save.isPending} dirtyTpl={tpl.changedContent(l.boq_item_no)}
                   push={pushStates(run.proposals)[l.boq_item_no]} onMatch={(patch) => editMatch(l.boq_item_no, patch)} onChoose={(v) => choose(l, v)} onTpl={(patch) => tpl.edit(l.boq_item_no, patch)}
-                  onPush={() => setTarget({ numbers: [l.boq_item_no], approved: false })} onPrice={editPrice} />
+                  onPush={() => void afterSave(() => setTarget({ numbers: [l.boq_item_no], approved: false }))} onPrice={editPrice} />
               )
             })}
           </ul>
@@ -150,7 +157,7 @@ export function ReviewScreen({ run, output, readOnly, onSaved, pricing }: { run:
       {!pricing && tpl.merged.length > 0 && (
         <section aria-label={t('review.proposed')} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('review.proposed')} ({tpl.merged.length})</h3>
-          <TitleTable lines={tpl.merged} readOnly={readOnly} locked={dirty} changedContent={tpl.changedContent} onEdit={tpl.edit} onPush={setTarget} pushes={pushStates(run.proposals)} />
+          <TitleTable lines={tpl.merged} readOnly={readOnly} locked={save.isPending} changedContent={tpl.changedContent} onEdit={tpl.edit} onPush={(tg) => void afterSave(() => setTarget(tg))} pushes={pushStates(run.proposals)} />
         </section>
       )}
       {pushed && <PushOutcome result={pushed} />}
