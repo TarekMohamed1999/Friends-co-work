@@ -148,7 +148,7 @@ sequenceDiagram
 | `proposed_actions.status` | Add `superseded` to the enum | Set when a newer output version replaces it |
 | `proposed_actions.package_run_id`, `position` | New nullable columns | Execution order within a package |
 | `proposed_actions.depends_on` | New nullable fk | A `$ref` target; the executor refuses a proposal whose dependency did not execute |
-| `settings` | Keys `question.expiry_hours` (24), `pricing.sources`, `pricing.max_age_days`, `pricing.pick`, `pricing.scope` | Pricing defaults set after Q19 |
+| `settings` | Keys `question.expiry_hours` (24), `pricing.sources`, `pricing.max_age_days`, `pricing.pick`, `pricing.scope` | Defaults (M-41): `pricing.sources` = invoices, orders, quotations, plus subcontractor contracts as a reference; `pricing.max_age_days` = 60; `pick` and `scope` set after Q19 |
 | `runs` | No change (`parent_run_id`, `state` exist) | `state` is confidential and purged with payloads |
 | `run_files` | No schema change | A child gets its own rows with the parent's `storage_path`; purge deletes by run folder, so the parent's purge removes the file |
 

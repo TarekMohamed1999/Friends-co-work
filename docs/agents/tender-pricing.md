@@ -32,7 +32,7 @@ Price each breakdown line from the company's own purchase history and show the s
 
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
-| 1 | Fetch history | Code | Purchase Invoice and Purchase Order items for the same Item within the age limit; Supplier Quotation if Q19 includes it |
+| 1 | Fetch history | Code | **Price sources (M-41):** Purchase Invoices, Purchase Orders and Supplier Quotations for the same Item, **within 2 months** (`pricing.max_age_days` = 60), plus **Subcontractor Contracts as a reference**, mainly for the subcontract part. Each price shows its source type |
 | 2 | Convert | Code | Currency to company currency by the ERP's rates; unit by Item UOM conversions; both flagged |
 | 3 | Pick the rate | Code | By the configured rule (last, lowest, average); alternatives kept |
 | 4 | Find similar items | Model, then code | Only for items with no history: the model suggests similar ERP Items from a shortlist; the rate itself is still read by code |
@@ -43,7 +43,8 @@ Price each breakdown line from the company's own purchase history and show the s
 
 | Tool | Kind | System + endpoint | Approval |
 | --- | --- | --- | --- |
-| `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, by item, with supplier and date | None |
+| `get_item_prices` | Read | Purchase Invoice Item, Purchase Order Item, Supplier Quotation Item, by item, with supplier and date | None |
+| `get_contract_rates` | Read | Subcontractor Contract lines (`get_subcontractor_contract_view`, `list_subcontractor_contracts` in contracting v1), shown as a reference | None |
 | `get_exchange_rate` | Read | Currency Exchange | None |
 | `list_items`, `ask_user`, `update_plan` | Read | contracting v1; platform | The user's answer |
 | `propose_set_rates` | Write proposal | `update_tender_resource_rates` (**a new contracting v1 method, an ERP change to be reviewed; it does not exist yet**) | Engineer approves |
@@ -71,7 +72,7 @@ Preamble plus: choose only from the shortlist; do not output a number as a price
 | Failure | Detection | Behaviour |
 | --- | --- | --- |
 | No price history | Empty result | Flag "no history"; no rate invented |
-| Price older than the limit | Age check | Shown with a warning, not chosen unless it is the only one and the user accepts |
+| Price older than 2 months | Age check | Not used as the price (M-41); the line is flagged "no recent price" |
 | Currency rate missing | ERP lookup | Line flagged "cannot convert", excluded |
 | Unit not convertible | Conversion lookup | Flagged; question to the engineer |
 
@@ -92,4 +93,4 @@ Share of lines with no history; share of lines where the engineer changed the ra
 
 ## 15. Open questions
 
-The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29); Q19 pricing rules; Q21 model; whether Supplier Quotations count.
+The new ERP method for writing Tender resource rates (prices land on the Tender's rows, M-29); Q19 pricing rules; Q21 model; whether prices older than 2 months and contract rates are shown only as a reference, and whether the 2-month limit also applies to contract rates.
