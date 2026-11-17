@@ -25,7 +25,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | --- | --- | --- | --- |
 | Match per line | List | `item_no`, `template` (ERP name or none), `confidence`, `reason`, `alternatives` (up to 3), `unit_agrees` | The template's own title, unit and description shown beside the BOQ text |
 | Proposed template (lines with no template) | List | `title`, `unit`, `category`, `description` **from T3** (T2 calls T3 as a helper, M-34), plus the breakdown below |  |
-| Proposed breakdown (lines with no template) | List | Per part: `item` (ERP Item or new), `qty_per_unit`, `unit`, `source` (`template X`, `similar templates`, `model knowledge – check`) | Source template and row, or the label "model knowledge – check" |
+| Proposed breakdown (lines with no template) | List | Per part: `item` (an existing ERP Item code, or **"no item found"** which blocks the push, M-38), `qty_per_unit`, `unit`, `source` (`template X`, `similar templates`, `model knowledge – check`) | Source template and row, or the label "model knowledge – check" |
 | Material gaps | List | Material the ERP has no Item for | Flagged for the stock department; never created |
 
 ## 5. Steps
@@ -38,7 +38,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | 4 | Check | Code | Unit must agree (or be convertible); every number in the template name must appear in the BOQ text or the line is flagged; a "none" with a very close template raises a question |
 | 5 | Ask when more than one template fits | Human | The agent **asks, it does not pick** (M-27): when two or more candidates are plausible, a question shows the BOQ line and each candidate (title, unit, description) with "neither" (FR-AGT-11). The margin that counts as "plausible" is set from the golden set. One question per line, batched on one screen |
 | 6 | Build a breakdown for "none" | Model | **Considers the tools and equipment the work needs, as well as the materials** (and labour and subcontract), so the equipment part is not left empty (M-37). From the closest existing templates' breakdowns first; model knowledge **is allowed to suggest** what is missing (M-27), always labelled "model knowledge – check", shown as a suggestion the engineer accepts or edits, never applied silently. An accepted suggestion goes to T4 as a breakdown with **rate 0**: templates are not priced, prices are set on the Tender (M-29) |
-| 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); no match becomes "create resource item" (labour, subcontract, equipment) or "material gap" |
+| 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); **an item with no match, or no similar item, in the ERP is flagged "no item found" and the template cannot be pushed until the engineer enters an existing ERP item code for it by hand** (M-38). The agent never creates an Item |
 | 8 | Get the title and hand over | Code, calling T3 | For each "none" line T2 **calls T3 for the template title** (M-34), so the proposed template is the title plus its breakdown together. Matches go to T5. The results screen then shows each proposed template with **Push** (that template) and **Push approved** (all approved ones), which create the templates in the ERP (M-33, M-34) |
 
 ## 6. Tools
@@ -53,7 +53,7 @@ It has no write tools. Creation of templates and items is T4's job after approva
 
 ## 7. Human approval points
 
-**The engineer can add lines to a proposed template's breakdown** (M-35): in any of the four parts (materials, labour, subcontract, equipment) they add a line by picking an ERP Item and entering the quantity per unit, and they can edit or remove any suggested line. An added line is labelled "added by the engineer"; its rate is 0. A material that has no Item in the ERP cannot be added (material Items belong to the stock department); a labour, subcontract or equipment line with no Item can be added as "create resource item" and is created on push. Each change is saved as a new version of the result (D19), so nothing is lost.
+**The engineer can add lines to a proposed template's breakdown** (M-35): in any of the four parts (materials, labour, subcontract, equipment) they add a line by picking an ERP Item and entering the quantity per unit, and they can edit or remove any suggested line. An added line is labelled "added by the engineer"; its rate is 0. An Item must exist in the ERP: a line whose item has no match or no similar item is flagged and the **Push buttons stay disabled for that template until the engineer enters the item code manually** (M-38); nothing is created for it. Each change is saved as a new version of the result (D19), so nothing is lost.
 
 One review table: each BOQ line beside its matched template (title, unit, description, confidence, reason) or its proposed breakdown with a source label on every line. The engineer can change a match from the alternatives, edit quantities, and mark a line "no template needed". T2 itself writes nothing; the **Push** and **Push approved** buttons on this screen run the pusher (M-33, M-34) and create templates only after the engineer confirms.
 

@@ -181,8 +181,8 @@ Alembic migration for section 5; seed the new settings; extend purge to the new 
 ### C27 T1 parser agent and the golden-set runner
 Agent per [tender-boq-parser.md](agents/tender-boq-parser.md). `python -m app.eval tender.boq_parser <golden dir>` runs the agent through the real engine as a test user and writes accuracy, cost and the model and prompt versions to a JSON report, which is also stored for the Audit page's Quality tab.
 
-### C28 T3 summariser and T4 pusher
-T3 per its spec. T4 has **no model**: it reads the approved package version and creates proposals with `package_run_id`, `position`, `depends_on` and `$ref` (items → templates → `add_boq_lines`). Allowlisted write methods: `create_resource_item`, `create_work_item_template_draft`, `create_work_item_template`, `add_boq_lines` (all names pass the deny pattern in `erp/policy.py`).
+### C28 T3 summariser and the push actions
+T3 per its spec, also callable by T2 as a helper for the title (M-34). The pusher (T4) is **not an agent**: it is two actions on the template results screen, **Push** (one template) and **Push approved** (all approved), each behind a confirmation that lists what will be created (M-33, M-36). It uses no model and creates **no Items**: a breakdown item with no ERP match blocks the push until the engineer enters an existing item code (M-38). A push creates the template with its breakdown at rate 0 (`create_work_item_template`, M-28/M-29), or a name-only template (`create_work_item_template_draft`) for a line with no breakdown, each as its own proposal executed after the confirmation. **Add all to Tender** is a separate confirmed action making one `add_boq_lines` call (M-36). Allowlisted write methods: `create_work_item_template_draft`, `create_work_item_template`, `add_boq_lines` (all names pass the deny pattern in `erp/policy.py`). `create_resource_item` is not used (M-38).
 
 ### C29 T2 breakdown engineer and T5 pricing
 T2 per spec with the shortlist from C26. T5 per spec with price history read by `get_list` on Purchase Invoice Item and Purchase Order Item; currency and unit conversion in code; pricing settings from D25. T5's write tool is absent until Q18.
@@ -254,7 +254,7 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 | ID | Check | If different |
 | --- | --- | --- |
 | S11 | `openai-agents` 0.24.0: `tool_use_behavior` with `stop_at_tool_names` stops the run at `ask_user`, and `result.to_input_list()` plus a new user turn continues it, including image content | Use a custom stop (the tool raises a pause exception caught by the engine) and store the input list ourselves |
-| S12 | A user with only Tender permissions can call the v1 read methods and `create_work_item_template_draft` and `create_resource_item` on `site1.local` (then cancel or delete the test records by hand) | Grant roles to the test user; record the minimum roles in the install guide |
+| S12 | A user with only Tender permissions can call the v1 read methods and `create_work_item_template_draft` and `create_work_item_template` on `site1.local` (then cancel or delete the test records by hand) | Grant roles to the test user; record the minimum roles in the install guide |
 | S13 | `add_boq_lines` works for that user on a test Tender and reports `missing` for unknown templates | Adjust the pipeline order or permissions |
 | S14 | The ERP UOM list and a unit synonym table cover the units in the sample BOQ | Extend the table; unknown units stay a question |
 | S15 | The ported parser reproduces the hub's result on the sample workbook (72 numbered lines) | Fix the port before any model work |

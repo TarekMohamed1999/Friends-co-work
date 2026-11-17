@@ -44,7 +44,7 @@ No model is used by this agent.
 
 | Tool | Kind | System + endpoint | Approval |
 | --- | --- | --- | --- |
-| `propose_create_resource_item` | Write proposal | `create_resource_item` (labour, subcontract, equipment groups only) | Approved with the package |
+| ~~`propose_create_resource_item`~~ | Not used (M-38) | An item with no ERP match blocks the push until the engineer enters an existing item code; the pusher creates no Items | n/a |
 | `propose_create_template_draft` | Write proposal | `create_work_item_template_draft` | Approved with the package |
 | `propose_create_template` | Write proposal | `create_work_item_template` | Approved with the package |
 | `propose_add_boq_lines` | Write proposal | `add_boq_lines` | Approved with the package |
