@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 17, 2026 · Tarek Mohamed · Version 1.20 (draft for approval)
+Nov 17, 2026 · Tarek Mohamed · Version 1.21 (draft for approval)
 
+> **Changes in 1.21 (M-71):** consolidation, no new scope. The release plan (§14), the Tender agent roadmap (§13.1: T4 is not an agent, T6 and the chat are built, the internal agents), the Sprint 2 user stories (§12.4, US-31..37), the KPIs (§15), the traceability matrix (§18) and the glossary (§19) now match what is built through M-70. Rule from Tarek: every change updates the technical design and the other docs (M-71).
+>
 > **Changes in 1.20 (M-70):** a department **Inventory** tab for the engineer's own reference documents (each with a type), an internal **librarian agent** that finds the relevant passages through embeddings-based RAG when an agent runs, **precedents** from engineer-approved pushes, and **price lists** as a source for the pricing agent (FR-INV-01..06). Inventory and precedents are reference context, not memory or lessons (rules 9 and 10 stand).
 >
 > **Changes in 1.19 (M-69):** an **internal consistency reviewer** checks T2's output: similar BOQ items must have near-similar breakdowns; it fixes differences itself, lists every change on the item and lets the engineer undo (FR-AGT-16).
@@ -528,13 +530,25 @@ flowchart LR
 | US-29 | As an operator, I answer a question the agent asks. | When the agent needs a decision (for example which of two matching templates to use), the page shows the question with options and a "something else" field, the run shows "waiting for you", and after I answer the run continues; the question and my answer are kept on the run. | AGT-11 |
 | US-30 | As an operator, I tell the agent what is wrong and get a new version. | In the chat I write "row 1.03 should be 40 ton, see page 3"; the agent replies, shows Version 2 of its result with the change marked, withdraws the proposal of Version 1, and Version 1 stays readable; my message is stored as feedback on the run. | AGT-12, AGT-13 |
 
+#### 12.4 Tender agents (S2)
+
+| ID | Story | Acceptance criteria | FR |
+| --- | --- | --- | --- |
+| US-31 | As a tender engineer, I run BOQ to Tender on a client BOQ. | One upload gives one package: a card per BOQ line with the BOQ text, the template (matched or proposed) and the breakdown by part with rates, basis and flags; a step I may not run is left out and named; a failed step stops the rest and keeps the earlier ones. | ORC-01, AGT-16 |
+| US-32 | As a tender engineer, I choose how each item is built. | After the titles, each item without a template asks self implementation or subcontract (or the same for all remaining); the breakdown leans that way, following existing ERP templates, and items appear one after another while the run works. | AGT-15, AGT-10 |
+| US-33 | As a tender engineer, I see real ERP Items suggested for what the model proposed. | A suggested item shows its reason; nothing is taken until I click Accept; Push stays blocked for an item with no code. | AGT-14 |
+| US-34 | As a tender engineer, I see similar items get similar breakdowns. | Each change the reviewer made is listed with its reason and I can Undo it; a sent item shows none. | AGT-16 |
+| US-35 | As a tender engineer, I fix a warning and push without a separate save. | The warning disappears when I fix it; Push, Push approved and Add all save first and then confirm; a sent item shows "Sent to ERP as template: name" and locks. | AGT-08, APR-06 |
+| US-36 | As a department member, I keep my own reference documents in the Inventory. | I upload a typed document, see its status and delete it; agents use the relevant passages and show "Based on: titles"; an approved push appears under "From approved runs" and I can turn it off. | INV-01..06 |
+| US-37 | As a tender engineer, I ask the chat to start work or report on a run. | The chat starts the agent right away and says what it started; it can list recent runs and find Tenders without amounts; it never shows prices or suppliers and has no ERP write. | ORC-01 |
+
 ### 13. Agent roadmap
 
 The capabilities below are **candidates**, drawn from the contracting-hub work and the existing contracting app. Each one is confirmed in its sprint's problem definition and agent spec, using real sample files.
 
 | Release | Department | Candidate agents | Inputs → outputs | ERP touchpoints |
 | --- | --- | --- | --- | --- |
-| S2 | Tender | Six candidates: **BOQ parser**, **BOQ breakdown engineer**, **BOQ item summariser**, **template pusher**, **BOQ pricing agent** and the **Tender orchestrator** that chains them (§13.1). **Tender Q&A**: questions about a Tender's lines and totals. | BOQ (Excel, ODS, PDF) → BOQ lines mapped to templates, broken down and priced → proposed Tender BOQ lines and templates | Tender, Tender BOQ Item, Work Item Template V2, Item, Purchase Order, Purchase Invoice, contracting v1 API |
+| S2 | Tender | **Built (not yet run live):** **BOQ parser**, **BOQ breakdown engineer**, **BOQ item summariser**, **BOQ pricing agent**, the **BOQ to Tender** pipeline (T6) and the **Tender chat**; the **template pusher is not an agent** but the Push and Add-all actions (M-33); internal agents (item retrieval, consistency reviewer, librarian, indexer) and the **Inventory tab** (§13.1). **Tender Q&A**: questions about a Tender's lines and totals. | BOQ (Excel, ODS, PDF) → BOQ lines mapped to templates, broken down and priced → proposed Tender BOQ lines and templates | Tender, Tender BOQ Item, Work Item Template V2, Item, Purchase Order, Purchase Invoice, contracting v1 API |
 | S3 | Contracting | **Subcontract intake**: read a scanned subcontract, match the supplier (by name or company; tax/CR/national ID if present), the project and the work items, then propose a Subcontractor Contract draft. **Contractor invoice intake**: progress quantities from a scan to a Contractor Invoice draft. | Contract/invoice scans → proposed contract/invoice drafts | Subcontractor Contract, Contractor Invoice, Supplier, Project, contracting v1 API |
 | Later | Finance | Supplier invoice intake → Purchase Invoice draft | PDF/scan → PI draft | Purchase Invoice |
 | Later | Treasury | Cheque photo intake → cheque records; cash-position Q&A | Images → drafts | cheques_management, Payment Entry (draft) |
@@ -546,6 +560,8 @@ The capabilities below are **candidates**, drawn from the contracting-hub work a
 | Later | HR, QA/QC | To be defined with each department | — | — |
 
 #### 13.1 Tender agents (candidates)
+
+**As built (Nov 17, 2026):** T1, T2, T3, T5 and the pipeline T6 (`BOQ to Tender`, which shows one card per BOQ line) exist; **T4 is not an agent** (Push and Add all to Tender are confirmed actions, no model); the chat (`tender.orchestrator`) starts agents from plain words and reads status and a no-amount Tender lookup. T2 asks the breakdown style per item (FR-AGT-15), retrieves real ERP Items for its suggestions (FR-AGT-14), is checked by an internal consistency reviewer (FR-AGT-16) and uses the Inventory through the librarian (FR-INV-03). T5 reads price lists and Approved contracts (FR-PRC-07). The table and diagram below keep the original candidate view.
 
 How they fit together: the orchestrator takes a BOQ document and runs the other agents in order. The engineer then reviews one screen and approves.
 
@@ -594,7 +610,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Release | Goal | Scope | Exit criteria |
 | --- | --- | --- | --- |
 | Sprint 1 (≤ 1 week) | Platform skeleton and governance | AUTH, SHELL, DEPT, USR, AGT-01..07, ORC-02..03, APR-01..05, MDL-01..06, USE-01..04, AUD-01..05, SET, MON, DEP, AGT-09, AGT-10 | Sprint 1 Definition of Done (doc 01) |
-| Sprint 2 (≤ 1 week) | Tender agents T1–T6 live in the Tender tab (all six, Q16) | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
+| Sprint 2 (≤ 1 week) | **Status: built through M-70, not yet run live (golden-set report, real pricing reader and browser check pending).** Tender agents T1–T6 live in the Tender tab (all six, Q16; T4 became Push, M-33), plus AGT-14..16, INV-01..06, PRC-07 and the chat | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
 | Sprint 3 (≤ 1 week) | Agents learn: preferences per user and lessons approved by the admin (Q11) | MEM-01..11 (scope to confirm, Q12, Q13), USR-08 | Lessons improve a Tender agent on the golden set without breaking it; admin approval enforced |
 | Sprint 4 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
 | First production install | Running on the production server | DEP-02 on the production host, TLS, backups | US-14 passed; pen-test checklist |
@@ -612,6 +628,9 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Hallucination flag rate | Flagged runs ÷ runs, per agent per week | ≤ 5% | Audit flags |
 | Adoption | Weekly active users per live department | ≥ 3 of 5 | Sessions |
 | Cost per document | USD per approved proposal | Tracked; no target until baseline | Usage |
+| Cost per BOQ line | USD per BOQ line through BOQ to Tender (all child and internal runs) | Tracked; target after the first live run (Q25) | Usage per package |
+| Suggested-item acceptance | Suggested ERP Items the engineer accepts ÷ suggestions shown | Tracked; no target until baseline | Run outputs |
+| Breakdown edits | Breakdown lines edited or removed by the engineer before Push ÷ lines proposed | Tracked; no target until baseline | Output versions |
 | Report figure accuracy | Report figures that differ from the ERP's own reports on spot checks | 0 | Monthly reconciliation with Finance |
 | Report reuse | Saved reports and dashboards run in at least 2 different weeks ÷ saved ones | ≥ 60% after 3 months | Report run log |
 | Time to a new report | Minutes from first request to first save | ≤ 30 min | Build sessions |
@@ -677,17 +696,17 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | --- | --- | --- | --- | --- |
 | BR-01 | AUTH-01..06 | NFR-01 | US-01 | S1 |
 | BR-02 | AGT-02, ORC-02, APR-01..06, USR-03 | NFR-01 | US-07, US-08 | S1–S2 |
-| BR-03 | MDL-02, MDL-03, AUD-05, MON-02 | NFR-02, NFR-03 | US-05 | S1 |
+| BR-03 | MDL-02, MDL-03, AUD-05, MON-02, INV-02 (embeddings through the gateway) | NFR-02, NFR-03 | US-05 | S1–S2 |
 | BR-04 | DEPT-01..04, SHELL-03, ORC-01 | — | US-03 | S1 |
 | BR-05 | USR-01..07, DEPT-04, SET-* | NFR-01 | US-04 | S1 |
 | BR-06 | AGT-01, MDL-01..07, ORC-03 | — | US-05 | S1–S2 |
 | BR-07 | USE-01..05, MDL-04, MDL-05 | NFR-12 | US-09, US-10 | S1–S2 |
 | BR-08 | AGT-03, AGT-13, AUD-01..06, APR-05 | NFR-08 | US-11, US-30 | S1–S2 |
-| BR-09 | SHELL-01..06, AGT-04, AGT-09..12 | NFR-09, NFR-10 | US-02, US-06, US-29, US-30 | S1–S2 |
+| BR-09 | SHELL-01..06, AGT-04, AGT-09..12, AGT-15 | NFR-09, NFR-10 | US-02, US-06, US-29, US-30, US-32, US-35 | S1–S2 |
 | BR-10 | SET-01, DEP-01..03 | NFR-11 | US-12, US-14 | S1 |
-| BR-11 | AGT-05, AGT-06 | — | US-06 | S1 |
+| BR-11 | AGT-05, AGT-06, INV-01, INV-02 | — | US-06, US-36 | S1–S2 |
 | BR-12 | AUTH-02..04, MON-01..03, DEP-03, USR-07 | NFR-01..08 | US-13 | S1 |
-| BR-13 | AGT-07, DEPT-02, roadmap §13 | — | — | S1–Later |
+| BR-13 | AGT-07, DEPT-02, roadmap §13, AGT-14..16, PRC-07, INV-01..06 | — | US-31..37 | S1–Later |
 | BR-14 | BLD-01..19, USR-09 | NFR-01, NFR-02, NFR-08, NFR-10 | US-15..20 | Later |
 | BR-15 | MEM-01..13, USR-08, BLD-19 | NFR-02, NFR-03, NFR-08 | US-21..28 | S2–Later |
 
@@ -712,3 +731,14 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Layout | The saved description of a report's or dashboard's screen, drawn by the app from its own components |
 | Sandbox | An isolated process with no network, files or write access in which data scripts run |
 | Edition | A report's result for one period, saved as issued |
+| BOQ to Tender (T6) | The pipeline that runs the parser, the breakdown engineer and pricing as child runs and shows one package of cards, one per BOQ line |
+| Child run | A run of another agent started by an agent or the pipeline for the same user, with its own cost, audit and proposals |
+| Internal agent | An agent with no card of its own that a visible agent calls: item retrieval, consistency reviewer, librarian, indexer |
+| Item retrieval | Search of real ERP Items for what a model suggested; the model judges, code verifies, the engineer accepts |
+| Consistency reviewer | The internal agent that makes similar BOQ items' breakdowns near-similar and lists every change |
+| Breakdown style | Per item: self implementation or subcontract; a lean, not a rule |
+| Inventory | A department's typed reference documents (price lists, past breakdowns, rate analyses, specifications, quotations) retrieved by the librarian; not memory |
+| Librarian | The internal agent that finds relevant Inventory passages with embeddings and a model judge |
+| Precedent | A template the engineer approved and pushed, stored in the Inventory as `approved_breakdown` |
+| Pricing reader | The read-only ERP service account T5 uses for purchases, rates and contracts |
+| Package | The result of BOQ to Tender: its steps, counts and the cards the engineer reviews |

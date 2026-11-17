@@ -35,6 +35,8 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 - **Inventory, librarian, precedents, price lists (M-70, built, not run live):** new **Inventory** tab (typed documents, indexing with embeddings in pgvector), an internal **librarian** that finds relevant passages for T2 ("Based on" on items) and price list rows for T5, and **precedents** from approved pushes. **Admin must switch on the Inventory indexer in Admin > Agents with a connection and model** (the embedding model `openai/text-embedding-3-small` must be reachable through that connection with zero retention: not yet verified), and production Postgres needs the pgvector image (compose updated). Migration 0005 runs on restart. Scans are not indexed yet.
 
+- **Docs consolidated (M-71, Nov 17):** doc 05 sections 1–15 now describe the as-built Sprint 2 (agents table, D26–D30, diagram, T2 loop flow, migrations 0003–0005, components C31–C33, API, security, tests, S21, risks, actual work breakdown); the BRD is 1.21 (roadmap, §13.1 as-built, US-31..37, release status, KPIs, traceability, glossary). **Rule: every change updates the technical design body and the other docs in the same piece of work** (CLAUDE.md).
+
 ## Next steps
 
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.

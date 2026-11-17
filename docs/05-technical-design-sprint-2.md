@@ -1,12 +1,25 @@
 # Technical Design: Friends Co-worker — Sprint 2: Tender agents
 
-Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54)
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54); **sections 1 to 15 consolidated to the as-built state after M-70 (Nov 17, 2026)**. Where the approved plan and the build differ, the text now says what is built; the dated history stays in section 16.
 
 > Part of: [02 BRD & PRD](02-brd-prd.md) · Problem: [04 Problem Definition, Sprint 2](04-problem-definition-sprint-2.md) · Platform: [03 Technical Design, Sprint 1](03-technical-design-sprint-1.md) · Agent specs: [agents/](agents/)
 
 ## 1. Design summary
 
-Sprint 2 adds six Tender agents and the platform features they need on top of the Sprint 1 run engine, gateway and approvals. The approach: **keep one run engine and extend it**, not build a second one. A run can pause for a question, continue after a chat correction, and start child runs. The Tender chain T1 → T2/T3 → T5 → T4 is a **coded pipeline** with a model only where code cannot do the step, and the department orchestrator chat is a thin model-driven router over it.
+Sprint 2 adds the Tender agents and the platform features they need on top of the Sprint 1 run engine, gateway and approvals. The approach: **keep one run engine and extend it**, not build a second one. A run can pause for a question, continue after a chat correction, publish partial output while it works, and start child runs. As built, the Tender agents are:
+
+| Agent | Slug | Kind | Model use |
+| --- | --- | --- | --- |
+| T1 BOQ parser | `tender.boq_parser` | code-driven | none for spreadsheets and text PDFs; a vision or OCR step for scans |
+| T2 Breakdown engineer | `tender.breakdown_engineer` | code-driven, per-item loop | titles, per-item breakdown, item retrieval, consistency review |
+| T3 Item summariser | `tender.item_summariser` | code-driven | titles in batches, checked by code |
+| T5 Pricing | `tender.pricing` | code-driven | similar-item pick and price-list judge only; rates are code |
+| T6 BOQ to Tender | `tender.boq_to_tender` | code-driven pipeline | none |
+| Tender chat | `tender.orchestrator` | model loop (kind orchestrator) | routes plain words to the agents above; no ERP write tools |
+| Internal, no card: consistency reviewer, item retrieval, librarian | inside T2/T5 | model + code | see C32, C33 |
+| Internal, hidden: inventory indexer | `tender.indexer` | code-driven | embeddings only |
+
+T4 is not an agent (M-33): it is the Push and Add-all actions. The chain T1 → T2 (with T3's rules inside) → T5 is a **coded pipeline** (T6) with a model only where code cannot do the step.
 
 Invariants (unchanged from Sprint 1, and tested again for every new agent):
 
@@ -15,10 +28,12 @@ Invariants (unchanged from Sprint 1, and tested again for every new agent):
 3. Agents act as the signed-in user; a child run uses the same session as its parent.
 4. Spreadsheet numbers, quantities and rates come from code, never from a model.
 5. Uploaded documents are data, not instructions.
+6. A model's choice is accepted only if code verifies it (a number from a shortlist, a real retrieved candidate, a real document); a model never takes an ERP Item for the engineer (M-38) and never sees a price, supplier or document list.
+7. Reference material (the Inventory, precedents from approved pushes) is retrieved at run time and labelled; it is not agent memory or a lesson and never changes an agent's rules (BRD rules 9 and 10).
 
 What exists and is reused: `services/runs.py` (create/execute, explain), `agents/` framework and registry, `AgentContext.propose`, `services/proposals.py` (atomic claim, drift check, expiry), `llm/` gateway, `erp/gateway.py` (`read_method`, `call_method`), file intake, SSE events, the agent page and the approvals pages. The Sprint 1 schema already holds `runs.parent_run_id`, `runs.state`, the run statuses `awaiting_input` and `superseded`, `conversations` and `messages`.
 
-What is new: migration 0003 (questions, messages, outputs, package order on proposals), the pause/resume and version mechanics, child runs, package approval, the six agents and the BOQ review screen.
+What is new: migration 0003 (questions, messages, outputs, package order on proposals), **0004 (`run_private`)** and **0005 (Inventory, pgvector)**; the pause/resume, version and partial-output mechanics, child runs, package approval, the agents above, the pricing reader, the Inventory with embeddings, and the BOQ review and package screens.
 
 ### Decisions that go beyond or differ from the requirements
 
@@ -33,6 +48,11 @@ What is new: migration 0003 (questions, messages, outputs, package order on prop
 | D23 | Edit before approve | FR-AGT-08 | **Package level:** the engineer edits the review table; saving creates output version n+1 (D19) and T4 builds proposals from the latest approved version. **Single proposal:** `PATCH /proposals/{id}` for fields the preview declares editable, re-validated and audited with before and after. The single-proposal edit is on the cut line. | Most edits happen on the review screen, before any proposal exists. |
 | D24 | Pricing writes | BRD Q18 | T5 reads and shows prices in Sprint 2. Prices land on the **Tender's resource rows**, never on templates (M-29, Q18 answered). Writing them needs a contracting method that does not exist (`update_tender_resource_rates`, an ERP change specified in [erp/01-update-tender-resource-rates.md](erp/01-update-tender-resource-rates.md) and reviewed separately); until it exists T5 writes nothing. | Avoids inventing an ERP write path. |
 | D25 | Question and pricing settings | FR-AGT-11, Q19 | New settings: `question.expiry_hours` (24) and `pricing.*` rules (documents, maximum age, pick rule, scope), editable by the admin. | Config is data, capability is code. |
+| D26 | Price access | FR-PRC-01 | T5 reads purchases, exchange rates and Approved Subcontractor Contract prices with **one read-only service account** (`Caller.PRICE_READER`, writes refused by policy), not as the user; the engineer sees only the final rate, basis, document count and flags (M-55, M-57, M-58). Documents behind a rate live in `run_private`, which no API reads. | Engineers' ERP roles cannot read purchases; showing them would leak supplier prices. |
+| D27 | Internal agents | FR-AGT-14, 15 | Consistency review, item retrieval, the librarian and the indexer are internal: no card, own cost and audit; memoized per run; each model choice verified by code (M-63, M-69, M-70). | Keeps T2 readable and each step testable. |
+| D28 | Item-by-item progress | FR-AGT-16 | Code-driven agents publish a partial output (`ctx.publish_partial`), shown read-only while the run works; the server still refuses edits to an unfinished run (M-67). | The engineer sees items one after another. |
+| D29 | Inventory and precedents | FR-INV-01..06 | Typed documents embedded into pgvector (`vector(1536)`, hnsw cosine) by an indexer run; the librarian retrieves per item; precedents are created only from engineer-approved pushes (M-70). Replaces the planned `price_lists` tables. | Embeddings now; price lists are one document type. |
+| D30 | Breakdown style | FR-AGT-15 | Self or subcontract is asked per item and leans the breakdown using existing ERP templates of that style; it is not a hard filter (M-66, M-67). | A subcontract item may still have materials; the ERP templates show the balance. |
 
 ### Changes after review with Tarek (17 Nov 2026)
 
@@ -55,18 +75,21 @@ Same dev VM as Sprint 1 (no Docker, 4 CPU, about 9.5 GB RAM shared with the ERP,
 ```mermaid
 flowchart LR
   subgraph Browser
-    UI["Agent page · BOQ review screen<br/>question card · chat"]
+    UI["Agent page · BOQ review and package screens<br/>question card · chat · Inventory tab"]
   end
-  subgraph App["App server (changed parts in orange)"]
+  subgraph App["App server"]
     API["API"]
-    ENG["Run engine<br/>pause · resume · versions"]
-    PIPE["Tender pipeline<br/>T6 coded steps"]
-    AG["Agents T1–T5<br/>tools: parse · match · title · price"]
-    PROP["Proposals<br/>package order · $ref"]
-    GW["LLM gateway"]
+    ENG["Run engine<br/>pause · resume · versions · partial output"]
+    PIPE["T6 pipeline<br/>child runs"]
+    AG["Agents T1 · T2 · T3 · T5<br/>code-driven"]
+    INT["Internal agents<br/>item retrieval · consistency · librarian · indexer"]
+    CHAT["Tender chat<br/>model loop, no ERP write"]
+    PROP["Proposals<br/>Push · Add all"]
+    PR["Price reader<br/>read-only service account"]
+    GW["LLM gateway<br/>chat + embeddings"]
   end
   subgraph Data
-    PG[("PostgreSQL")]
+    PG[("PostgreSQL + pgvector<br/>runs · run_private · inventory")]
     RD[("Redis queue + events")]
   end
   subgraph External
@@ -77,19 +100,25 @@ flowchart LR
   API -->|"enqueue run · resume · continue"| RD
   RD --> ENG
   ENG --> PIPE --> AG
-  AG -->|"model calls"| GW --> OR
+  AG --> INT
+  CHAT -->|"start_agent as the user"| ENG
+  AG -->|"model calls"| GW
+  INT -->|"model + embeddings"| GW
+  GW --> OR
   AG -->|"reads as the user"| ERP
+  AG -->|"price reads only"| PR --> ERP
   AG -->|"proposals"| PROP
-  PROP -->|"approved writes, in order"| ERP
+  PROP -->|"approved writes"| ERP
+  INT -->|"vector search"| PG
   ENG --> PG
   PROP --> PG
   classDef changed fill:#fde7c8,stroke:#b3812f
   classDef ext fill:#e6e6e6,stroke:#888
-  class ENG,PIPE,AG,PROP,API changed
+  class ENG,PIPE,AG,PROP,API,INT,CHAT,PR changed
   class ERP,OR ext
 ```
 
-**Read path:** agents read templates, items, UOMs, prices and the Tender through `ErpGateway.read_method` and `get_list` with per-agent allowlists, as the signed-in user. **Write path:** agent tools create proposals only; the executor runs them after the engineer approves, in package order.
+**Read path:** agents read templates, items, UOMs and the Tender through `ErpGateway.read_method` and `get_list` with per-agent allowlists, as the signed-in user; **price reads (T5) are the one exception and go through the read-only service account (D26)**. **Write path:** agent tools create proposals only; the executor runs them after the engineer approves, in package order.
 
 ## 4. Critical flows
 
@@ -150,7 +179,35 @@ sequenceDiagram
   end
 ```
 
-## 5. Data model changes (migration 0003)
+### 4.4 T2 per-item breakdown loop (as built)
+
+```mermaid
+sequenceDiagram
+  participant U as Browser
+  participant T as T2 (code-driven)
+  participant L as Librarian
+  participant R as Item retrieval
+  participant C as Consistency reviewer
+  participant E as ERP (as the user)
+  T->>E: read templates, match by code
+  T->>T: titles first (T3 rules), publish partial
+  loop each item with no template
+    T-->>U: question "style" (self / subcontract / for all remaining)
+    U->>T: answer, run replays from memo
+    T->>E: closest templates of the same style (examples)
+    T->>L: company references for the item
+    T->>T: one model call completes the breakdown, publish partial
+  end
+  T->>R: model-written search words, ERP search, model judges by number
+  R-->>T: suggestion (item stays empty until the engineer accepts)
+  T->>C: groups of similar items, model proposes fixes, code verifies
+  C-->>T: changes listed with reasons, original kept for Undo
+  T-->>U: final output
+```
+
+Every finished item is kept in the run memo, so each question's replay costs nothing; a model's pick counts only if code confirms it is a real candidate.
+
+## 5. Data model changes (migrations 0003 to 0005)
 
 | Table or column | Change | Rule |
 | --- | --- | --- |
@@ -162,8 +219,20 @@ sequenceDiagram
 | `proposed_actions.depends_on` | New nullable fk | A `$ref` target; the executor refuses a proposal whose dependency did not execute |
 | `settings` | Keys `question.expiry_hours` (24), `pricing.sources`, `pricing.max_age_days`, `pricing.pick`, `pricing.scope` | Defaults (M-41): `pricing.sources` = invoices, orders, quotations, plus subcontractor contracts as a reference; `pricing.max_age_days` = 60; `pick` = average (engineer can change per line, M-44); the exchange rate is today's, confirmed by the engineer; `scope` = company-wide (M-45) |
 | `runs` | No change (`parent_run_id`, `state` exist) | `state` is confidential and purged with payloads |
-| `price_lists`, `price_list_items` (new, Could, M-42) | `price_lists`: `owner_user_id`, `supplier` (text), `list_date`, `currency`, `source_filename`, `visibility` (default: the Tender team; delete by uploader or admin only, M-43); `price_list_items`: `list_id`, `description` (P-free business data), `unit`, `rate`, `erp_item` (null until matched) | Business data kept until deleted; not touched by the payload purge; audit events for upload, view, delete |
+| `price_lists`, `price_list_items` | **Not built.** Replaced by the Inventory (`inventory_prices`, migration 0005, below): a price list is one document type (M-70) | |
 | `run_files` | No schema change | A child gets its own rows with the parent's `storage_path`; purge deletes by run folder, so the parent's purge removes the file |
+
+**Migration 0004:** `run_private` (run id, key, JSONB data; unique per run and key): the documents behind each price (source, document, date, supplier, individual prices). No API, event stream, export or log reads it; the retention purge deletes it (M-57).
+
+**Migration 0005 (extension `vector`):**
+
+| Table | Columns | Rule |
+| --- | --- | --- |
+| `inventory_documents` | department, uploader, `doc_type` (price_list, project_breakdown, rate_analysis, specification, supplier_quotation, other, approved_breakdown), title, notes (supplier, project, date), file path, `source` (upload or run), `status` (queued, indexing, ready, failed, disabled), chunk count, error, `index_model` | Business data, kept until deleted by the uploader or an admin; not touched by the payload purge |
+| `inventory_chunks` | document, seq, text, `embedding vector(1536)`, model | hnsw cosine index; department filter through the document |
+| `inventory_prices` | document, item name, unit, rate, currency, supplier, list date, `embedding vector(1536)` | Parsed price-list rows; rows that fail are counted, never guessed |
+
+New settings: `inventory.enabled`, `inventory.embedding_model` (default `openai/text-embedding-3-small`). No column for `hidden` (an attribute of the agent definition, excluded from the user's agent list) or for partial output (it is written to `runs.output` and announced by an `output.partial` event).
 
 (P) = payload: purged after `retention.payload_days`. Indexes: `run_questions (run_id, status)`, `run_outputs (run_id, version)`, `proposed_actions (package_run_id, position)`.
 
@@ -186,7 +255,7 @@ Alembic migration for section 5; seed the new settings; extend purge to the new 
 `proposals.approve_package(db, user, sid, run_id)` per flow 4.3, built on `proposals.approve`. `$ref` resolution in the executor reads `result_name` of the `depends_on` proposal. Package state is derived: pending count, executed count, failed one. Superseding sets `status='superseded'` and clears the payload.
 
 ### C25 Child runs and the Tender pipeline
-`runs.create_child(db, parent, agent, fields, file_ids)` and `runs.execute_inline(run_id, session)`. The pipeline (`agents/departments/tender/pipeline.py`) is a function over steps with the parent's `runs.state` holding `{step, child_run_ids}`; a child that ends `awaiting_input` pauses the parent (`awaiting_input`) and `resume_run` on the parent resumes the child, then continues the steps. Each child's cost rolls into reporting by `parent_run_id`; the Usage page can group by parent.
+**As built:** `ctx.run_child(slug, fields, key, share_files)` and `ctx.ensure_child` (`services/runs.py`: `create_child`, `copy_files`, `ChildUnavailable`, `ChildError`). The child is a run of the same user with its own cost, audit and proposals, executed inline; its id is kept in the parent's memo, so a replay never starts it twice; a child's question appears on the parent and its answer goes back when the parent replays. The pipeline is `tender.boq_to_tender` (`orchestrator.py`, code only): T1, then T2 (`boq_run`), then T5 (`breakdown_run`); a step the user may not run is left out and named, a failed step stops the chain, cancel is honoured between steps, total budget one hour (`min_total_s`). It publishes its steps with the running child's run id so the page shows that run's items live. Usage can be grouped by package.
 
 ### C26 Tender tools (ports from contracting-hub)
 `tender/boq_sheet.py` (find sheets and header, sections, sub-items, numbers; port of `boq_excel.py`), `tender/matching.py` (shortlist; port of `match_templates.py`), `tender/title_rules.py` (checks and cleanup; port of `template_summary.py` and `docs/template-rules.md`), `tender/item_map.py` (UOM and item mapping), `tender/erp_reads.py` (allowlisted reads). Pure functions with fixtures; no model calls inside them.
@@ -198,13 +267,19 @@ Agent per [tender-boq-parser.md](agents/tender-boq-parser.md). `python -m app.ev
 T3 per its spec, also callable by T2 as a helper for the title (M-34). The pusher (T4) is **not an agent**: it is two actions on the template results screen, **Push** (one template) and **Push approved** (all approved), each behind a confirmation that lists what will be created (M-33, M-36). It uses no model and creates **no Items**: a breakdown item with no ERP match blocks the push until the engineer enters an existing item code (M-38). A push creates the template with its breakdown at rate 0 (`create_work_item_template`, M-28/M-29), or a name-only template (`create_work_item_template_draft`) for a line with no breakdown, each as its own proposal executed after the confirmation. **Add all to Tender** is a separate confirmed action making one `add_boq_lines` call (M-36). Allowlisted write methods: `create_work_item_template_draft`, `create_work_item_template`, `add_boq_lines` (all names pass the deny pattern in `erp/policy.py`). `create_resource_item` is not used (M-38).
 
 ### C29 T2 breakdown engineer and T5 pricing
-T2 per spec with the shortlist from C26. T5 per spec with price history read by `get_list` on Purchase Invoice Item and Purchase Order Item; currency and unit conversion in code; pricing settings from D25. T5's write tool is absent until Q18.
+**T2** (`breakdown_engineer.py`, `breakdown.py`): match by code from the shortlist (C26); titles first (T3's `titles_for`); then per item with no template, the style question, the closest templates of that style as examples, the librarian's references, one model call (`_suggest_one`), a partial publish; then item retrieval (C32) and the consistency review (C32). Prompt version `t2-6`. **T5** (`pricing_agent.py`, `pricing.py`, `services/price_reader.py`): purchase history, exchange rates and Approved contract prices through the price reader (D26), the age limit applies to contracts too (M-59), currency and unit conversion in code, price-list rows from the librarian (flag "price list", still counted when older than the limit with its own flag), the final rate recomputed on the server on every edit (`after_edit_run`); T5 writes nothing until the ERP method for Tender rates exists.
 
 ### C30 T6 orchestrator and the Tender chat
-The pipeline (C25) as an agent definition whose "model loop" is the coded pipeline; the chat is the department orchestrator (`tender.orchestrator`) with tools that start the pipeline or an agent, answer "what can you do", and report on a run. Chat input accepts one file. When no agent is runnable the chat stays disabled (Sprint 1 behaviour).
+The pipeline is C25. **The chat** (`chat.py`, `api/chat.py`, M-64, M-65) is the department's orchestrator row `tender.orchestrator` with the tools `list_agents`, `start_agent` (checks department, enabled, the user's grant and required inputs, then creates the user's own run), `recent_runs`, `run_report` (status, summary and integer counts only, the user's own runs only) and `find_tenders` (name, project, status, version, last-changed; never amounts). It has no ERP write method; the API gathers the runnable agents and recent runs for the prompt; an empty answer is refused by the output format and retried once. Admin must enable it with a model; otherwise the tab says it is not switched on.
 
 ### C31 Frontend
-The question card, chat panel and version selector on the agent page (mockup layout confirmed in M-16); the **BOQ review screen** (table with section groups, per-line match, breakdown, price and flags, a "needs attention" filter, inline edit, **per-line approval with a "select all without flags" action (M-52)**, jump to source; **for a proposed template, add, edit and remove breakdown lines with an ERP item picker backed by `list_item_options`, M-35**, with **Push** and **Push approved** buttons, M-33/M-34); package approval progress. Arabic and RTL throughout; on phones the table becomes cards. Large BOQs render in pages of 50 lines to stay responsive.
+The question card, chat panel and version selector on the agent page (mockup layout confirmed in M-16); the **BOQ review screen** (table with section groups, per-line match, breakdown, price and flags, a "needs attention" filter, inline edit, **per-line approval with a "select all without flags" action (M-52)**, jump to source; **for a proposed template, add, edit and remove breakdown lines with an ERP item picker backed by `list_item_options`, M-35**, with **Push** and **Push approved** buttons, M-33/M-34); package approval progress; **as added later:** the T6 package screen with one card per BOQ line (`package.tsx`, `line-card.tsx`), horizontal input bar and step-line to-do (`agent.tsx`), item cards with warnings that clear when fixed, Sent-to-ERP field, "Based on", consistency note with Undo, the Chat tab (`chat-panel.tsx`) and the Inventory tab (`inventory-panel.tsx`). Arabic and RTL throughout; on phones the table becomes cards. Large BOQs render in pages of 50 lines to stay responsive.
+
+### C32 Internal agents: item retrieval and consistency review
+`item_rag.py`: for items the code could not settle, a model writes short search words (batches of 15), `LiveRetriever` searches the ERP as the user under the part's Item Group rule, ranks by name closeness and hit count, a model judges by candidate number and may ask one refinement, and code accepts only a real candidate; the result is `BreakdownLine.suggestion`, `item` stays empty until the engineer clicks Accept (M-38, M-63). `consistency.py`: groups similar items, a model proposes fixes, code verifies and applies them (bounded changes), each listed with its reason, the original kept for Undo (M-69). Both are memoized in the run memo and audited with counts only.
+
+### C33 Inventory, indexer and librarian
+`services/inventory.py` (chunking, text extraction, price-column guess and row parsing, vector search, precedents), `api/inventory.py`, hidden agent `tender.indexer` (extract, chunk, embed through `ctx.embed` and the gateway, store; embedding vectors are summarised in `llm_calls`), `librarian.py` (queries by model, embeddings, vector search, judge by number, pack from the original text; `price_rows` for T5), `llm/client.embed`. Scans are marked "not indexed". Precedents: after a confirmed push, each executed template becomes an `approved_breakdown` document, once (`record_precedents`). The Inventory switch and embedding model are settings; the admin must also enable the indexer agent with a connection and model.
 
 ## 7. API surface (new or changed)
 
@@ -215,16 +290,26 @@ The question card, chat panel and version selector on the agent page (mockup lay
 | `GET /api/v1/runs/{id}/versions`, `/outputs/{v}` | Read versions | Run owner |
 | `PATCH /api/v1/runs/{id}/output` | Edit the package output (new version) | Run owner |
 | `POST /api/v1/runs/{id}/package/approve` | Approve the package in order | Run owner with Approve |
-| `PATCH /api/v1/proposals/{id}` | Edit a pending proposal's declared fields (cut line) | Proposal owner |
-| `POST /api/v1/departments/{slug}/chat` | Department chat message (optional file) | Department member |
-| `GET /api/v1/runs/{id}` | Gains `questions`, `messages`, `version`, `children`, `package` | Run owner |
+| `PATCH /api/v1/proposals/{id}` | Edit a pending proposal's declared fields | Proposal owner |
+| `POST /api/v1/runs/{id}/push/preview`, `/push` | What Push would create and its blockers; Push with `confirmed: true` | Run owner with Approve |
+| `POST /api/v1/runs/{id}/tender/add/preview`, `/tender/add` | Add all to Tender (one `add_boq_lines` proposal) | Run owner with Approve |
+| `GET /api/v1/erp/items?search=`, `/erp/items/{code}` | ERP item picker (read only, as the user, rate limited) | Signed-in user |
+| `GET /api/v1/runs?department=` | Department Runs tab (own runs; admin all; child runs hidden) | Signed-in user |
+| `POST /api/v1/departments/{slug}/chat`, `GET /conversations`, `/conversations/{id}` | Department chat message (optional file) and history | Department member |
+| `POST/GET /api/v1/departments/{slug}/inventory` | Upload (file, type, title, notes) and list Inventory documents | Department member |
+| `GET/PATCH/DELETE /api/v1/inventory/{id}`, `POST /inventory/{id}/reindex` | Read, change (title, type, notes, turn off), delete, reindex | Members read; uploader or admin changes |
+| `GET /api/v1/admin/usage`, `/admin/usage/tasks` | Usage per agent, model and task, with time per run | Admin |
+| `GET /api/v1/runs/{id}` | Gains `questions`, `messages`, `version`, `children`, `package`, partial output while running | Run owner |
 
 ## 8. Security and privacy
 
 - **Authorisation** is unchanged: owner-only answers, corrections, edits and approvals; a child run can never be started for an agent the user cannot run; checked again inside the pipeline.
 - **New write methods** are listed in the agent definitions' allowlists and in `policy`; the deny pattern still blocks `submit`, `cancel`, `delete`.
 - **Prompt injection:** BOQ text is passed inside the untrusted-document tags; tools that read the ERP take only identifiers the code derived; no tool sends data to a free-form destination.
-- **Data to third parties:** only the BOQ rows or page images a step needs, and template names, to the zero-retention provider. Prices and suppliers never go to a model (T5 step 4 sends item names only).
+- **Data to third parties:** only the BOQ rows or page images a step needs, template and item names, and (for the librarian and indexer) Inventory text and queries, to the zero-retention provider through the one gateway (embeddings included: caps, usage and the call log apply; vectors are summarised in the log). Prices and suppliers never go to a model, except that a price-list row's item name, unit and rate are read by the indexer's column-mapping step when the engineer uploads that list. **Open (S21): zero retention for the embedding model is not yet verified.**
+- **Price access (D26):** the service account reads only; `policy.check_write` refuses every write for it; its session id is kept encrypted in Redis; the documents behind a rate are in `run_private`, never in an output, event, export or log (leak tests search every output, version, state, tool call, audit and model-call row).
+- **Chat:** no ERP write method; `find_tenders` returns no amounts; `run_report` returns no price, supplier or document; only the user's own runs.
+- **Inventory:** department members read, only the uploader or an admin changes or deletes, another department's documents answer 404; documents are reference context, not memory (invariant 7).
 - **Retention:** the new payload columns follow `retention.payload_days`; questions and chat are metadata only after purge.
 
 | Threat | Mitigation |
@@ -233,11 +318,14 @@ The question card, chat panel and version selector on the agent page (mockup lay
 | A tampered `$ref` | The reference must point to a proposal of the same package that executed; otherwise refused |
 | Double approval of a package | Per-proposal atomic claim; a second click finds nothing pending |
 | A stale package after a correction | Superseded proposals cannot be approved |
-| Runaway cost on a 500-line BOQ | Per-turn cap, batching, monthly budgets, budget block ends the step |
+| Runaway cost on a 500-line BOQ | Per-turn cap, batching, monthly budgets, budget block ends the step; retrieval capped at 60 items, two rounds |
+| A model invents an ERP Item or an Inventory source | Code accepts only a number that is a real retrieved candidate; the item stays empty until the engineer clicks Accept |
+| A poisoned Inventory document tells an agent what to do | Retrieved text is passed inside the untrusted-document tags and only fills a prompt section; no model has a write tool |
+| An engineer reads another team's supplier prices | Final rate only; documents stay in `run_private` |
 
 ## 9. Observability
 
-Existing logs, usage, audit and health apply. Added: audit events `question_asked`, `question_answered`, `output_version`, `package_approved`, `package_stopped`, `proposal_edited`; Usage grouped by parent run; golden-set reports stored with model and prompt versions; health banner unchanged. Nothing from BOQ content is logged.
+Existing logs, usage, audit and health apply. Added: audit events `question_asked`, `question_answered`, `output_version`, `package_approved`, `package_stopped`, `proposal_edited`; Usage grouped by parent run; audit `item_retrieval`, `inventory_retrieval`, `price_lookup`, consistency counts (counts only); the embedding calls in `llm_calls`; Usage per agent, model and task with time per run; golden-set reports stored with model and prompt versions; health banner unchanged. Nothing from BOQ content is logged.
 
 ## 10. Test plan
 
@@ -256,11 +344,21 @@ Existing logs, usage, audit and health apply. Added: audit events `question_aske
 | T6 | Full chain with fake models on the sample BOQ | Integration |
 | Accuracy ≥ 95% | Golden-set runner, report stored | Eval |
 | Arabic, RTL, phone | Vitest key parity and component tests; browser smoke on the review screen at desktop and phone width | Unit and UI smoke |
-| No write without approval, all six agents | Parametrised test over every agent definition | Unit |
+| No write without approval, every agent | Parametrised test over every agent definition; zero-POST tests per agent | Unit |
+| Price secrecy (M-57) | Leak test: no supplier, document or price marker in any output, version, state, tool call, audit or model-call row; reader refuses writes | Unit |
+| Retrieval (M-63) | A judged item is a suggestion only; an invented number is rejected; one refinement at most; replay costs nothing; `item` stays empty | Unit with a fake model |
+| Consistency (M-69) | Grouping rules and caps, fix verification, original kept for Undo, no review without similar items, replay does not ask again | Unit |
+| Inventory and librarian (M-70) | Chunking, price-column parsing, indexing through the gateway, cosine order, department and type filter, permissions, scans marked not indexed, pack size cap, sources are real documents | Unit with a fake embedding endpoint |
+| Precedents | Created only from an executed push, once, never when Inventory is off | Unit |
+| Chat (M-64, M-65) | Starts only runnable agents, no price or supplier in `run_report`, no amounts from `find_tenders`, empty answer retried | Unit |
+| Pipeline (T6) | Chain inputs, file copy, left-out and failed steps, no ERP method, live package while T2 runs | Integration with fake children |
+| Live progress (M-67) | Item 1 visible while item 2 is asked; replay does not redo finished items | Unit |
+
+**Status at the last full run (Nov 17, 2026): backend 324 and frontend 92 tests passing.** Not covered by tests: live model quality (retrieval, consistency, style), the browser (desktop, phone, Arabic), the real pricing reader account.
 
 ## 11. Rollout and rollback
 
-Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and additive. Tender agents are created disabled by the registry; the admin enables them and grants the Tender users after the golden-set report is reviewed. Rollback: disable the agents; no ERP schema change is part of Sprint 2 (any new contracting method for Q17 or Q18 would be a separate, reviewed ERP change).
+Deploy on the dev VM with `cw.sh restart`; migrations 0003 to 0005 are forward-only and additive (0005 needs the `vector` extension, so **production Postgres must use the `pgvector/pgvector:pg16` image**, already in `deploy/docker-compose.yml`). Tender agents are created disabled by the registry; the admin enables them and grants the Tender users after the golden-set report is reviewed. **Also to switch on by the admin:** the chat (`tender.orchestrator`) and the Inventory indexer (`tender.indexer`), each with a connection and model, and Inventory in Settings; the pricing reader account in `.env`. Rollback: disable the agents; no ERP schema change is part of Sprint 2 (any new contracting method for Q17 or Q18 would be a separate, reviewed ERP change).
 
 ## 12. Staging checks
 
@@ -273,36 +371,49 @@ Deploy on the dev VM with `cw.sh restart`; migration 0003 is forward-only and ad
 | S15 | The ported parser reproduces the hub's result on the sample workbook (72 numbered lines) | Fix the port before any model work |
 | S16 | A zero-retention vision model reads a scanned BOQ page well enough (Q21) | Choose another model or accept lower scan accuracy and say so |
 | S17 | `runs.state` for a 20-page scan stays under a size that is practical in JSONB | Store page images by file reference, not inline |
+| S18 to S20 | **Done** (Nov 17, 2026, section 16): purchase reads with the Purchase User role, `add_boq_lines` and `get_doc` on templates, the price reader | — |
+| S21 | The embedding model is reachable through the connection with zero retention, and `vector` is available in the production Postgres | Choose another provider or model, or keep Inventory off |
+| Status | **Open: S14, S16 (partly: Nuqta spike only), S17, S21.** Live runs need a test-user password or Tarek's own run | |
 
 ## 13. Risks
 
-| Risk | Mitigation |
+| Risk | Status and mitigation |
 | --- | --- |
-| Six agents plus five platform features in one week | Build order and cut line below; report at the end of each day; scope is Tarek's decision (M-19) |
-| SDK stop and resume does not behave as assumed | S11 on day 2 before building on it; fallback named |
-| Ported code carries hidden bugs | Tests from the hub's fixtures and saved results; S15 first |
-| Real BOQs are messier than the sample | Golden set grows; the unparsed rows list is shown, never hidden |
-| Template library pollution | Reuse-before-create, hard title checks, creation only after approval |
-| Long BOQ in a long run | Batching, step progress, per-step retry; the reaper timeout covers the pipeline's total budget |
+| Too much for one week | **Happened and was absorbed:** all of days 2 to 5 plus unplanned scope (style, consistency, Inventory) were built on one calendar day; none of it ran live. Scope is Tarek's decision (M-19) |
+| SDK stop and resume does not behave as assumed | Closed (S11 pass); code-driven agents replay from memo instead |
+| Ported code carries hidden bugs | Tests from the hub's fixtures; S15 passed |
+| Real BOQs are messier than the sample | Golden set is one BOQ with no engineer-approved result; the unparsed rows list is shown, never hidden |
+| Template library pollution | Reuse-before-create, hard title checks, creation only after approval; precedents only from approved pushes |
+| Long BOQ in a long run | Batching, live per-item progress, memo so replays cost nothing; budgets (the pipeline gets one hour) |
+| **Model quality is unmeasured** | Retrieval hit rate, consistency fixes, style leaning, Inventory relevance and cost per line have not been run on real BOQs; first live run and golden set will tell (Q25) |
+| **Service account reads all purchasing and contract data** | Accepted (M-58); read-only, policy refuses writes, final rate only; rotate it; the dev account still doubles as an engineer account and must be replaced |
+| **Embeddings and zero retention** | Not verified (S21); the Inventory stays off until the admin enables it |
+| pgvector in production | Compose updated; the Docker package itself is untested (Q1) |
+| Poor Arabic retrieval | Unmeasured; bilingual queries and the judge step reduce it; scans are not indexed |
+| Most breakdown items still need an item code | Retrieval suggests, the engineer accepts; an item synonym list is an option after the golden set |
 
-## 14. Work breakdown (days 2–5; estimates unvalidated)
+## 14. Work breakdown (days 2–5)
 
-| Day | Work | Depends on |
+As planned, with what actually happened (the estimates were not validated and were far exceeded in speed, not in verification):
+
+| Day | Planned | Built |
 | --- | --- | --- |
-| 1 (today) | Documents 04, 05, agent specs; decisions M-19..M-21 | — |
-| 2 | S11, S12, S15; C21 migration; C22 engine split, pause and resume; C23 answer API; question card in the UI; C26 parser port; C27 T1 and the golden-set runner; model choice for T1 (Q21, Q24) | Approval of the docs; Q21, Q24 |
-| 3 | Versions and chat (C22, C23, UI chat); C24 package proposals; T3; T4; start T2 | none open for T4 (Q17: no marking, M-32) |
-| 4 | T2; T5 read-and-show; child runs (C25); BOQ review screen and package edit (C31) | Q18, Q19 for T5 rules |
-| 5 | T6 pipeline and chat (C30); golden-set run and report; hardening; Arabic and phone smoke; user guide; handoff | Golden BOQs from Tarek |
+| 1 | Documents 04, 05, agent specs; M-19..M-21 | Done |
+| 2 | S11, S12, S15; migration 0003; engine split, pause and resume; answer API; question card; parser port; T1; golden-set runner | Done; T1 live check passed |
+| 3 | Versions and chat; package proposals; T3; Push; start T2 | Done (Push replaced T4, M-33); T1 text PDF by another session |
+| 4 | T2; T5 read-and-show; child runs; review screen | Done; price reader, final-rate-only, `run_private` (migration 0004) added; scans path by another session |
+| 5 | T6 pipeline and chat; golden-set run; hardening; user guide | Pipeline, package screen, pipeline golden-set runner, user guide en and ar, **chat** done; **live run and report not done** |
+| Added | — | Item retrieval (M-63), chat lookup (M-65), breakdown style per item and live progress (M-66, M-67), fixes unlock Push and sent field (M-68), consistency reviewer (M-69), Inventory, librarian, precedents and price lists (M-70, migration 0005) |
 
-**Cut line, in the order things are dropped if time runs short:** the Tender chat (C30's chat part, built last, M-53; the pipeline and the "BOQ to Tender" card stay) → single-proposal edit (D23) → T2's model-knowledge breakdown (keep matching and template reuse) → T5 similar-item suggestions (keep exact-item prices) → polish of the review screen on phones → **internet price search (FR-PRC-02) → price list upload (FR-PRC-03..05)**. Items that must not be dropped: pause and resume, package approval, versions, T1, T3, T4, T2 matching, the golden-set report.
+**Cut line, as it stands:** nothing on the original cut line was dropped except **internet price search (FR-PRC-02)**, the **Subcontractor Contract per-Item reference** where the ERP method is missing, and the **separate `price_lists` tables** (replaced by the Inventory). Items that must not be dropped (pause and resume, package approval, versions, T1, T3, T2 matching, the golden-set report): all built except the **golden-set report on real BOQs**, which needs Tarek's BOQs and a live run.
 
 ## 15. Next actions
 
-- [ ] Tarek: approve docs 04, 05 and the specs, or comment.
-- [ ] Tarek: answer Q24 (reuse the hub's code) and Q21 (model choice) before day 2; Q19 and the ERP method for Tender rates (Q18) before day 3.
-- [ ] Tarek: send golden-set BOQs with the engineer-approved result as they are ready.
-- [ ] Claude, day 2 first hour: S11, S12, S15, report before building on them.
+- [ ] **Claude or Tarek:** the first live run of BOQ to Tender as a test user (needs the `cw-test` password) and the golden-set report; first cost per line (Q25).
+- [ ] **Tarek:** golden-set BOQs with engineer-approved results (Q20); click through the review, package, chat and Inventory pages on desktop, phone and in Arabic.
+- [ ] **ERP admin:** create the read-only pricing reader and remove Purchase User from `cw-test`; read access to UOM; `update_tender_resource_rates` ([spec](erp/01-update-tender-resource-rates.md)).
+- [ ] **Admin (in the app):** enable `tender.orchestrator` and `tender.indexer` with a model; switch Inventory on after S21.
+- [ ] **Decide:** price source for labour, equipment and subcontract items; T5 and T1 item-by-item live progress; scan indexing.
 
 ## 16. Build notes and staging results (updated during the sprint)
 
