@@ -22,7 +22,7 @@ from app.agents.departments.tender.sheets import Sheet, SheetError, cell_ref, co
 from app.agents.departments.tender.text import normalise_text, western_digits
 
 ORDINALS = {
-    "اولا": 1, "ثانيا": 2, "ثالثا": 3, "رابعا": 4, "خامسا": 5, "سادسا": 6, "سابعا": 7, "ثامنا": 8,
+    "اولا": 1, "اوال": 1, "ثانيا": 2, "ثالثا": 3, "رابعا": 4, "خامسا": 5, "سادسا": 6, "سابعا": 7, "ثامنا": 8,
     "تاسعا": 9, "عاشرا": 10, "حادي عشر": 11, "الحادي عشر": 11, "ثاني عشر": 12, "الثاني عشر": 12,
     "ثالث عشر": 13, "الثالث عشر": 13, "رابع عشر": 14, "خامس عشر": 15,
 }
@@ -38,7 +38,7 @@ HEADERS = {
     "unit": ("الوحدة", "الوحده", "وحدة", "unit"),
     "qty": ("الكمية", "الكميه", "كمية", "qty", "quantity"),
     "rate": ("الفئة", "الفئه", "سعر الوحدة", "السعر", "rate", "unit price"),
-    "total": ("الاجمالي", "الاجمالى", "الإجمالي", "اجمالي", "total", "amount"),
+    "total": ("الاجمالي", "الاجمالى", "االجمالى", "االجمالي", "الإجمالي", "اجمالي", "total", "amount"),
 }
 PRICE_ROLES = ("rate", "total")
 
@@ -58,6 +58,7 @@ class BoqLine:
     desc_cell: str
     qty_cell: str | None
     problems: list[str] = field(default_factory=list)
+    page: int | None = None  # PDF: the page the line is on
 
 
 @dataclass
@@ -83,6 +84,7 @@ class BoqSheet:
     skipped: list[SkippedRow]
     price_columns: list[PriceColumn]  # found and ignored (M-25)
     checks: list[str]
+    pages_not_read: list[int] = field(default_factory=list)  # PDF scan pages (no text layer)
 
 
 def _text(value) -> str:
@@ -295,3 +297,17 @@ def parse_boq(path: Path, kind: str, sheet_name: str | None = None) -> BoqSheet:
 def boq_sheet_names(path: Path, kind: str) -> list[str]:
     """Names of the sheets that look like a BOQ, in file order (the agent asks which one when there is more than one)."""
     return [c[0] for c in find_boq_sheets(read_sheets(path, kind, max_rows=40))]
+
+
+def parse_boq_pdf(path: Path, max_pages: int = 200) -> BoqSheet:
+    """A PDF with a text layer, read by code: its pages become sheet rows (`pdf_tables`) and the same line rules apply. Scan pages are listed."""
+    from app.agents.departments.tender.pdf_tables import read_pdf_rows
+    pdf = read_pdf_rows(path, max_pages)
+    boq = parse_boq_sheet(pdf.sheet, pdf.header_row, pdf.columns)
+    for line in boq.lines:
+        line.page = pdf.page_of_row.get(line.row)
+        line.sheet = "PDF"
+        line.desc_cell = f"page {line.page}"
+        line.qty_cell = f"page {line.page}" if line.qty is not None else None
+    boq.pages_not_read = pdf.scan_pages
+    return boq

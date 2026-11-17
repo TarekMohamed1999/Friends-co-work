@@ -137,7 +137,28 @@ async def test_two_boq_sheets_ask_which_one(client, dbs, t1, tmp_path):
     assert any(w["type"] == "sheet" for w in done["output"]["warnings"])
 
 
-async def test_a_pdf_is_refused_politely_for_now(client, dbs, t1):
+async def post_pdf(client, s, content):
+    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], files={"file": ("boq.pdf", content, "application/pdf")})
+    assert r.status_code == 202, r.text
+    (_, (rid, token)), = s["jobs"]
+    s["jobs"].clear()
+    return rid, token
+
+
+async def test_a_pdf_with_text_is_read_by_code_like_a_spreadsheet(client, dbs, t1):
+    from pathlib import Path
+    rid, token = await post_pdf(client, t1, (Path(__file__).parent / "data" / "boq_ar.pdf").read_bytes())
+    done = await finish_with_answers(client, t1, rid, token, ["Nos"])  # the unit مقطوعية has no match, as in the spreadsheet
+    assert done["status"] == "completed" and done["cost_usd"] == 0
+    out = done["output"]
+    assert [(x["boq_item_no"], x["quantity"], x["page"]) for x in out["lines"]] == [
+        ("1.1", 100.0, 1), ("1.2", 50.0, 1), ("2.1", 10.0, 1), ("2.1.ب", 5.0, 1), ("2.3", 2.0, 1), ("2.4", 7.0, 1)]
+    by = {x["boq_item_no"]: x for x in out["lines"]}
+    assert by["1.1"]["evidence"]["source"] == "page 1" and by["1.1"]["uom"] == "Cubic Meter" and by["2.4"]["uom"] == "Meter - L"
+    assert out["answer"] == "Read 6 lines in 2 sections from the PDF." and t1["llm"].call_count == 0
+
+
+async def test_a_pdf_with_no_text_says_it_is_a_scan(client, dbs, t1):
     import io
 
     from pypdf import PdfWriter
@@ -145,12 +166,10 @@ async def test_a_pdf_is_refused_politely_for_now(client, dbs, t1):
     pdf.add_blank_page(width=200, height=200)
     buf = io.BytesIO()
     pdf.write(buf)
-    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=t1["csrf"], files={"file": ("boq.pdf", buf.getvalue(), "application/pdf")})
-    assert r.status_code == 202, r.text
-    (_, (rid, token)), = t1["jobs"]
+    rid, token = await post_pdf(client, t1, buf.getvalue())
     await runs.execute(uuid.UUID(rid), token)
     snap = (await client.get(f"/api/v1/runs/{rid}")).json()
-    assert snap["status"] == "failed" and "not available yet" in snap["error"]["message"]
+    assert snap["status"] == "failed" and "no text layer" in snap["error"]["message"]
 
 
 async def test_an_unreadable_workbook_fails_with_a_plain_message(client, dbs, t1, tmp_path):
