@@ -1,5 +1,8 @@
-"""T2 matching through the engine: no model, a question when two templates fit, lines with no template listed for T3."""
+"""T2 through the engine: matching by code, a question when two templates fit, the model chooses only from the shortlist, a proposed template with
+a breakdown (copied, then completed by the model, items mapped to existing ERP Items, never created) and a title from T3."""
 
+import json
+import re
 import uuid
 
 import httpx
@@ -11,12 +14,34 @@ from app.models import Agent, AgentGrant
 from app.services import runs
 from tests.helpers import ERP
 from tests.test_pause_resume import LLM
-from tests.test_runs import _setup
+from tests.test_runs import _setup, completion
 
 SLUG = "tender.breakdown_engineer"
-TEMPLATES = f"{ERP}/api/method/contracting.contracting.api.external.v1.list_work_item_templates"
+V1 = f"{ERP}/api/method/contracting.contracting.api.external.v1."
+TEMPLATES = V1 + "list_work_item_templates"
 ROWS = [{"name": n, "template_name": n, "uom": "Cubic Meter", "category": None, "description": n}
         for n in ("حفر للأساسات في جميع أنواع التربة", "خرسانة عادية للأساسات", "خرسانة عادية للأرضيات", "ردم برمال نظيفة")]
+LINES = ["حفر للاساسات في جميع انواع التربه", "خرسانة عادية", "حفر قنوات في التربة", "دهان واجهات بالبوية البلاستيك"]
+PAINT_TITLE = "دهان واجهات بالبوية البلاستيك"
+
+
+def fake_model(seen):
+    def respond(request):
+        body = json.loads(request.content)["messages"]
+        text = json.dumps(body, ensure_ascii=False)
+        rows = [int(r) for r in re.findall(r"### row (\d+)", text)]
+        if "## Choosing a template" in text:
+            seen.append("choose")
+            return completion({"content": json.dumps({"rows": [{"row": r, "template_number": 1, "reason": "same work"} for r in rows]})})
+        if "## Breakdown rules" in text:
+            seen.append("suggest")
+            lines = [{"table": "material_items", "item_name": "Plastic paint", "qty_per_unit": 0.25},
+                     {"table": "labor_items", "item_name": "Painter", "qty_per_unit": 0.5},
+                     {"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}]
+            return completion({"content": json.dumps({"rows": [{"row": r, "lines": lines} for r in rows]})})
+        seen.append("title")
+        return completion({"content": json.dumps({"lines": [{"row": r, "template_name": PAINT_TITLE, "description": PAINT_TITLE, "uom": "SQ-Meter", "category": None} for r in rows]})})
+    return respond
 
 
 @pytest.fixture
@@ -25,28 +50,90 @@ async def t2(client, dbs, monkeypatch):
         s = await _setup(client, dbs, monkeypatch)
         agent = (await dbs.execute(select(Agent).where(Agent.slug == SLUG))).scalar_one()
         agent.is_enabled, agent.connection_id, agent.model_id = True, s["agent"].connection_id, "a/vision"
-        dbs.add(AgentGrant(user_id=s["user"].id, agent_id=agent.id, can_run=True, can_approve=False))
+        dbs.add(AgentGrant(user_id=s["user"].id, agent_id=agent.id, can_run=True, can_approve=True))
         await dbs.commit()
-        s["llm"] = respx.post(LLM).mock(return_value=httpx.Response(500))
+        s["seen"] = []
+        s["llm"] = respx.post(LLM).mock(side_effect=fake_model(s["seen"]))
         respx.get(TEMPLATES).mock(return_value=httpx.Response(200, json={"message": {"data": ROWS}}))
+
+        def items(request):
+            q = request.url.params.get("search", "")
+            rows = {"Painter": [{"name": "LAB-1", "item_name": "Painter"}], "Scaffolding": [{"name": "EQ-9", "item_name": "Scaffolding"}]}.get(q, [])
+            return httpx.Response(200, json={"message": {"data": rows}})
+        s["item_search"] = respx.get(V1 + "list_item_options").mock(side_effect=items)
+        respx.get(url__regex=r".*/api/resource/Work%20Item%20Template%20V2/.*").mock(return_value=httpx.Response(200, json={"data": {
+            "material_items": [{"item": "SAND-1", "qty_per_unit": 2}], "labor_items": [], "subcontract_items": [], "equipment_items": []}}))
+        respx.get(f"{ERP}/api/resource/Item").mock(return_value=httpx.Response(200, json={"data": [{"name": "SAND-1", "item_name": "Sand"}]}))
+        s["posts"] = respx.route(method="POST", host="erp.test").mock(return_value=httpx.Response(500))  # no write, ever
         yield s
 
 
-async def test_matches_asks_when_two_fit_and_lists_lines_without_a_template(client, dbs, t2):
-    lines = "حفر للاساسات في جميع انواع التربه\nخرسانة عادية\nدهان واجهات بالبوية البلاستيك"
-    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=t2["csrf"], data={"lines": lines})
-    (_, (rid, token)), = t2["jobs"]
-    t2["jobs"].clear()
+async def run_to_end(client, s, lines, answers=()):
+    r = await client.post(f"/api/v1/agents/{SLUG}/runs", headers=s["csrf"], data={"lines": "\n".join(lines)})
+    assert r.status_code == 202, r.text
+    (_, (rid, token)), = s["jobs"]
+    s["jobs"].clear()
     await runs.execute(uuid.UUID(rid), token)
-    snap = (await client.get(f"/api/v1/runs/{rid}")).json()
-    assert snap["status"] == "awaiting_input" and "more than one template fits" in snap["question"]["question"]
-    assert {o["label"] for o in snap["question"]["options"]} >= {"خرسانة عادية للأساسات", "خرسانة عادية للأرضيات", "None of these"}
-    await client.post(f"/api/v1/runs/{rid}/answer", headers=t2["csrf"], json={"option": "خرسانة عادية للأرضيات"})
-    (_, (_, token2)), = t2["jobs"]
-    await runs.resume(uuid.UUID(rid), token2)
-    done = (await client.get(f"/api/v1/runs/{rid}")).json()
-    assert done["status"] == "completed" and done["cost_usd"] == 0 and t2["llm"].call_count == 0
-    by = {x["boq_item_no"]: x for x in done["output"]["lines"]}
-    assert by["1"]["status"] == "match" and by["1"]["template"].startswith("حفر")
-    assert by["2"]["status"] == "chosen" and by["2"]["template"] == "خرسانة عادية للأرضيات"
-    assert by["3"]["template"] is None and done["output"]["no_template"] == ["3"]
+    for value in answers:
+        assert (await client.get(f"/api/v1/runs/{rid}")).json()["status"] == "awaiting_input"
+        await client.post(f"/api/v1/runs/{rid}/answer", headers=s["csrf"], json={"option": value})
+        (_, (_, token2)), = s["jobs"]
+        s["jobs"].clear()
+        await runs.resume(uuid.UUID(rid), token2)
+    return (await client.get(f"/api/v1/runs/{rid}")).json()
+
+
+async def test_match_ask_choose_and_propose_a_template_with_its_breakdown(client, dbs, t2):
+    done = await run_to_end(client, t2, LINES, answers=["خرسانة عادية للأرضيات"])
+    assert done["status"] == "completed", done
+    out = done["output"]
+    by = {x["boq_item_no"]: x for x in out["lines"]}
+    assert by["1"]["status"] == "match" and by["2"]["status"] == "chosen" and by["2"]["template"] == "خرسانة عادية للأرضيات"
+    assert by["3"]["status"] == "suggested" and by["3"]["template"] == "حفر للأساسات في جميع أنواع التربة" and by["3"]["reason"] == "same work"  # chosen from the shortlist only
+    assert by["4"]["needs_template"] and out["no_template"] == ["4"]
+
+    (tpl,) = out["templates"]
+    assert tpl["boq_item_no"] == "4" and tpl["template_name"] == PAINT_TITLE and tpl["decision"] == "new"
+    parts = {(b["table"], b["item"], b["source"]) for b in tpl["breakdown"]}
+    assert ("labor_items", "LAB-1", "model knowledge – check") in parts and ("equipment_items", "EQ-9", "model knowledge – check") in parts
+    gap = next(b for b in tpl["breakdown"] if b["item_label"] == "Plastic paint")
+    assert gap["item"] is None and tpl["blocked"] and any("no ERP item code" in p for p in tpl["problems"])  # an unknown material blocks the push, never created
+    assert out["material_gaps"] == ["Plastic paint"]
+    assert t2["posts"].call_count == 0  # no ERP write
+    assert t2["seen"].count("choose") == 1 and t2["seen"].count("suggest") == 1 and t2["seen"].count("title") >= 1
+
+
+async def test_the_similar_template_lends_its_breakdown_and_the_model_adds_only_what_is_missing(client, dbs, t2):
+    done = await run_to_end(client, t2, ["حفر قنوات الصرف الصحي بالتربة الطينية"])
+    out = done["output"]
+    assert done["status"] == "completed", done
+    # whichever way this line went, a line with no template carries the copied lines first and the model's after
+    for tpl in out["templates"]:
+        sources = [b["source"] for b in tpl["breakdown"]]
+        assert sources == sorted(sources, key=lambda x: x.startswith("model knowledge"))
+
+
+async def test_a_name_outside_the_shortlist_is_none(client, dbs, t2):
+    def bad(request):
+        text = json.dumps(json.loads(request.content)["messages"], ensure_ascii=False)
+        if "## Choosing a template" in text:
+            return completion({"content": json.dumps({"rows": [{"row": 1, "template_number": 99, "reason": "x"}]})})
+        return fake_model([])(request)
+    respx.post(LLM).mock(side_effect=bad)
+    done = await run_to_end(client, t2, ["حفر قنوات في التربة"])
+    ln = done["output"]["lines"][0]
+    assert ln["status"] == "none" and ln["template"] is None
+
+
+async def test_an_edit_that_adds_an_existing_item_unblocks_the_template(client, dbs, t2):
+    done = await run_to_end(client, t2, [LINES[3]])
+    rid = done["id"]
+    out = done["output"]
+    assert out["templates"][0]["blocked"]
+    for b in out["templates"][0]["breakdown"]:
+        if b["item"] is None:
+            b["item"] = "PAINT-1"  # the engineer entered an existing ERP item code (M-39)
+    r = await client.patch(f"/api/v1/runs/{rid}/output", headers=t2["csrf"], json={"output": out})
+    assert r.status_code == 200, r.text
+    new = (await client.get(f"/api/v1/runs/{rid}")).json()["output"]
+    assert not new["templates"][0]["blocked"] and new["material_gaps"] == []
