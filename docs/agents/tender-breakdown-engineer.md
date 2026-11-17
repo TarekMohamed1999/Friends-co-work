@@ -64,7 +64,7 @@ One review table: each BOQ line beside its matched template (title, unit, descri
 | 3 Choose the match | From the golden set (Q21) | Arabic, structured output | ZDR, no training | The hub's run: about 35k tokens for 83 lines | Unmeasured; the hub's figure is on a free model |
 | 6 Breakdown | From the golden set; stronger model | Arabic, construction knowledge, structured output | ZDR, no training | About 2k in / 1k out per unmatched line (assumption) | Unmeasured |
 
-Starting model (M-48, to confirm on the golden set): **DeepSeek**. Variant to decide: `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, or the stronger `deepseek-v4-pro` for the breakdown suggestions.
+Starting model (M-48, to confirm on the golden set): **DeepSeek**. **Not `deepseek-v4-pro` for now; cheaper models only (M-49).** Variants to compare: `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, and the cheaper text-only `deepseek-v4-flash-0731` (T2 reads text, no vision needed). Kimi K3 was checked and is **not** cheaper for this work: its output costs $16 per million tokens against $0.50 for `deepseek-v4.1-flash-1017`, and a breakdown suggestion is output-heavy.
 
 ## 9. Data sensitivity
 
