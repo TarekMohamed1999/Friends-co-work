@@ -24,6 +24,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | Output | Type | Fields | Evidence required |
 | --- | --- | --- | --- |
 | Match per line | List | `item_no`, `template` (ERP name or none), `confidence`, `reason`, `alternatives` (up to 3), `unit_agrees` | The template's own title, unit and description shown beside the BOQ text |
+| Proposed template (lines with no template) | List | `title`, `unit`, `category`, `description` **from T3** (T2 calls T3 as a helper, M-34), plus the breakdown below |  |
 | Proposed breakdown (lines with no template) | List | Per part: `item` (ERP Item or new), `qty_per_unit`, `unit`, `source` (`template X`, `similar templates`, `model knowledge – check`) | Source template and row, or the label "model knowledge – check" |
 | Material gaps | List | Material the ERP has no Item for | Flagged for the stock department; never created |
 
@@ -38,7 +39,7 @@ For each BOQ line, find the Work Item Template V2 that already describes the wor
 | 5 | Ask when more than one template fits | Human | The agent **asks, it does not pick** (M-27): when two or more candidates are plausible, a question shows the BOQ line and each candidate (title, unit, description) with "neither" (FR-AGT-11). The margin that counts as "plausible" is set from the golden set. One question per line, batched on one screen |
 | 6 | Build a breakdown for "none" | Model | From the closest existing templates' breakdowns first; model knowledge **is allowed to suggest** what is missing (M-27), always labelled "model knowledge – check", shown as a suggestion the engineer accepts or edits, never applied silently. An accepted suggestion goes to T4 as a breakdown with **rate 0**: templates are not priced, prices are set on the Tender (M-29) |
 | 7 | Map breakdown items to ERP Items | Code, then model, then human | Exact and fuzzy match against `list_item_options` (hub `item_map`); no match becomes "create resource item" (labour, subcontract, equipment) or "material gap" |
-| 8 | Hand over | Code | Matches go to T5; "none" lines go to T3 for a title and to T4 after approval |
+| 8 | Get the title and hand over | Code, calling T3 | For each "none" line T2 **calls T3 for the template title** (M-34), so the proposed template is the title plus its breakdown together. Matches go to T5. The results screen then shows each proposed template with **Push** (that template) and **Push approved** (all approved ones), which create the templates in the ERP (M-33, M-34) |
 
 ## 6. Tools
 

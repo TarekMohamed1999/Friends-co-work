@@ -4,7 +4,7 @@ Nov 17, 2026 · Tarek Mohamed · Status: draft, **being redesigned as a button o
 
 ## 1. Purpose
 
-> **Design change (M-33):** the pusher is **not a separate agent card or run.** It is the push action on the T3 results screen: a **Push** button on each template row, and a **Push approved** button for all the rows the engineer has approved. The sections below describe the writes it makes; where they say "agent" or "child run", read "the push action". Open: see section 15.
+> **Design change (M-33):** the pusher is **not a separate agent card or run.** It is the push action on the results screen that shows T2's proposed templates (title from T3, plus the breakdown; M-34): a **Push** button on each template row, and a **Push approved** button for all the rows the engineer has approved. The sections below describe the writes it makes; where they say "agent" or "child run", read "the push action". Open: see section 15.
 
 After the engineer approves titles and breakdowns, create the missing Work Item Templates and resource items in the ERP and then add the BOQ lines to the Tender. This is the only Tender agent that writes, and it writes only what a person approved.
 
