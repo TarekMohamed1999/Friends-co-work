@@ -89,4 +89,4 @@ Quality tab; count of titles edited by the engineer.
 
 ## 15. Open questions
 
-Q24 reuse of the hub's summariser and rules; category list source (ERP categories) to confirm.
+Q24 reuse of the hub's summariser and rules; category list source (ERP categories) to confirm. Settled: title rules (M-30), ask on near-duplicates (M-31).
