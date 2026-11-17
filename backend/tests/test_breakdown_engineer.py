@@ -146,3 +146,22 @@ def test_item_names_match_by_words_and_unmatched_names_offer_the_nearest_items()
     assert (m.code, m.how) == ("WAT-1", "close")  # every word of the wanted name is in the item name: a close match, flagged
     none = pick("زلط مغسول", rows)
     assert none.code is None and none.how == "none" and {o["item"] for o in none.options} == {"SND-1", "WAT-1"}  # offered, never chosen
+
+
+async def test_a_bilingual_name_is_searched_by_its_parts_when_the_whole_finds_nothing():
+    from app.agents.departments.tender.item_map import map_item
+
+    class Erp:
+        def __init__(self):
+            self.queries = []
+
+        async def read_method(self, method, **kw):
+            self.queries.append(kw["search"])
+            return {"data": [{"name": "CEM-1", "item_name": "Cement - أسمنت"}] if kw["search"] == "أسمنت" else []}
+    erp = Erp()
+    cache = {}
+    m = await map_item(erp, "Cement - أسمنت", cache)
+    assert m.code == "CEM-1" and erp.queries[0] == "Cement - أسمنت" and "أسمنت" in erp.queries
+    n = len(erp.queries)
+    await map_item(erp, "Cement - أسمنت", cache)
+    assert len(erp.queries) == n  # one lookup per distinct name

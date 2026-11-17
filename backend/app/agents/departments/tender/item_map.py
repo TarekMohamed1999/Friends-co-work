@@ -5,6 +5,7 @@ the engineer enters an existing code on the screen (M-39). Matching is by code, 
 is shown as a hint to check."""
 
 import difflib
+import re
 
 from app.agents.departments.tender.erp_reads import search_items
 from app.agents.departments.tender.text import normalise_text
@@ -54,6 +55,14 @@ async def map_item(erp, wanted: str, cache: dict) -> ItemMatch:
     key = normalise_text(wanted)
     if key not in cache:
         rows = await search_items(erp, wanted.strip()[:60])
+        if not rows:  # "Cement - أسمنت": the ERP searches the text as one piece, so try its parts, then its longest words
+            parts = [p.strip() for p in re.split(r"\s[-/–]\s|/|،|,|\(|\)", wanted) if len(p.strip()) >= 3]
+            words = sorted({w for p in parts for w in p.split() if len(w) >= 3}, key=len, reverse=True)
+            seen: dict[str, dict] = {}
+            for q in (parts + words)[:4]:
+                for r in await search_items(erp, q[:60], limit=8):
+                    seen.setdefault(r["name"], r)
+            rows = list(seen.values())
         m = pick(wanted, rows)
         cache[key] = {"code": m.code, "name": m.name, "how": m.how, "score": m.score, "options": m.options}
     c = cache[key]
