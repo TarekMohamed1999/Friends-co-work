@@ -101,3 +101,66 @@ async def create_proposals(db: AsyncSession, user: User, run_id, planned: dict) 
         audit.record(db, "push_confirmed", user.id, "run", run.id, after={"templates": len(planned["create"])})
     await db.flush()
     return len(planned["create"])
+
+
+# ---- Add all to the Tender (M-36): one add_boq_lines call after a confirmation ---------------------------------------------------------
+ADD = V1 + "add_boq_lines"
+VIEW = V1 + "get_tender_view"
+
+
+async def plan_add(db: AsyncSession, user: User, run_id, tender: str, numbers: list[str], approved: bool, erp) -> dict:
+    """What "Add all to Tender" would send: the ticked lines that have a template (matched, or created by a push), with their quantities, under
+    their sections. Lines without a template, or without a quantity, are reported and left out; the ERP skips numbers already on the Tender."""
+    run = await db.get(Run, run_id)
+    if run is None or run.user_id != user.id:
+        raise ProposalError(404, "NotFound", "Run not found")
+    agent = await db.get(Agent, run.agent_id)
+    if agent.slug != "tender.breakdown_engineer" or run.status not in ("completed", "awaiting_approval") or not isinstance(run.output, dict):
+        raise ProposalError(409, "NotPushable", "Only a finished breakdown engineer run can add lines to a Tender")
+    if not await authz.can(db, user, agent, "approve"):
+        raise ProposalError(403, "PermissionError", "You do not have the Approve right on this agent")
+    if not (tender or "").strip():
+        raise ProposalError(422, "ValidationError", "Name the Tender")
+    view = await erp.read_method(VIEW, name=tender.strip()) or {}
+    meta, data = view.get("meta") or {}, view.get("data") or {}
+    if not (meta.get("can") or {}).get("add_boq"):
+        raise ProposalError(409, "TenderClosed", f"Lines cannot be added to {tender}: it is Complete or you may not edit it")
+    created = {p.preview["key"]: p.result_name for p in (await db.execute(select(ProposedAction).where(
+        ProposedAction.package_run_id == run.id, ProposedAction.status == "executed", ProposedAction.target_name.in_((FULL, DRAFT))))).scalars() if p.preview and p.result_name}
+    approved_new = {t["boq_item_no"] for t in run.output.get("templates", []) if t.get("approved")}
+    out = {"tender": tender.strip(), "modified": meta.get("modified"), "status": data.get("status"), "add": [], "left_out": [], "groups": []}
+    seen_groups: dict[str, str] = {}
+    for ln in run.output.get("lines", []):
+        no = ln["boq_item_no"]
+        if not (no in numbers or (approved and (ln.get("approved") or no in approved_new))):
+            continue
+        template = ln.get("template") or created.get(no)
+        if not template:
+            out["left_out"].append({"key": no, "reason": "no template yet: push its template first"})
+        elif not ln.get("quantity") or float(ln["quantity"]) <= 0:
+            out["left_out"].append({"key": no, "reason": "no quantity"})
+        else:
+            gkey = f'{ln.get("part") or "main"}:{ln.get("section") or ""}'
+            if ln.get("section") and gkey not in seen_groups:
+                seen_groups[gkey] = ln["section"]
+            out["add"].append({"key": no, "template": template, "quantity": float(ln["quantity"]), "description": ln["description"],
+                               "group": gkey if ln.get("section") else None})
+    out["groups"] = [{"key": k, "title": t} for k, t in seen_groups.items()]
+    return out
+
+
+async def create_add(db: AsyncSession, user: User, run_id, planned: dict) -> ProposedAction:
+    """One proposal for the whole add_boq_lines call. The caller approves it right after the engineer's confirmation."""
+    run = await db.get(Run, run_id)
+    days = int(await settings_svc.get(db, "proposal.expiry_days"))
+    pos = (await db.execute(select(func.max(ProposedAction.position)).where(ProposedAction.package_run_id == run.id))).scalar_one() or 0
+    payload = {"tender": planned["tender"], "groups": planned["groups"], "modified": planned["modified"],
+               "lines": [{"boq_item_no": i["key"], "template": i["template"], "quantity": i["quantity"], "description": i["description"], "group": i["group"]} for i in planned["add"]]}
+    p = ProposedAction(run_id=run.id, package_run_id=run.id, position=pos + 1, user_id=user.id, agent_id=run.agent_id, action="call_method", target_doctype="Tender",
+                       target_name=ADD, payload=payload, status="pending", expires_at=datetime.now(timezone.utc) + timedelta(days=days),
+                       preview={"key": "add_to_tender", "title": f'Add {len(planned["add"])} lines to {planned["tender"]}', "lines": len(planned["add"]), "left_out": planned["left_out"]})
+    db.add(p)
+    run.status = "awaiting_approval"
+    audit.record(db, "add_to_tender_confirmed", user.id, "run", run.id, after={"tender": planned["tender"], "lines": len(planned["add"])})
+    await db.flush()
+    return p

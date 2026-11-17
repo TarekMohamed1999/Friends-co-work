@@ -44,6 +44,20 @@ async def approve(proposal_id: str, user: User = Depends(current_user), s: sessi
     return proposals.view(p, link=link)
 
 
+class EditBody(BaseModel):
+    fields: dict[str, str] = Field(min_length=1, max_length=10)
+
+
+@router.patch("/proposals/{proposal_id}")
+async def edit(proposal_id: str, body: EditBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Change the declared editable fields of a pending proposal before approving it (FR-AGT-08)."""
+    try:
+        p = await proposals.edit(db, user, proposal_id, body.fields)
+    except proposals.ProposalError as e:
+        raise _raise(e) from None
+    return proposals.view(p)
+
+
 @router.post("/proposals/{proposal_id}/reject")
 async def reject(proposal_id: str, body: RejectBody, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     try:

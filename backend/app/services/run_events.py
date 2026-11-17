@@ -33,7 +33,10 @@ async def snapshot(db: AsyncSession, run: Run) -> dict:
            "status": q.status, "answer": q.answer, "expires_at": iso(q.expires_at)} for q in questions]
     outs = (await db.execute(select(RunOutput.version, RunOutput.reason).where(RunOutput.run_id == run.id).order_by(RunOutput.version))).all()
     msgs = (await db.execute(select(RunMessage).where(RunMessage.run_id == run.id).order_by(RunMessage.created_at))).scalars().all()
+    package = [p for p in props if p.package_run_id == run.id]
     return {
+        "package": {"total": len(package), "pending": sum(1 for p in package if p.status in ("pending", "executing")), "executed": sum(1 for p in package if p.status == "executed"),
+                    "failed": sum(1 for p in package if p.status == "failed"), "superseded": sum(1 for p in package if p.status == "superseded")} if package else None,
         "version": outs[-1][0] if outs else None, "versions": [{"version": v, "reason": r} for v, r in outs],
         "messages": [{"role": m.role, "kind": m.kind, "content": m.content, "output_version": m.output_version, "created_at": iso(m.created_at)} for m in msgs],
         "question": next((q for q in qs if q["status"] == "open"), None), "questions": qs,

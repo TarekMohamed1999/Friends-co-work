@@ -109,6 +109,7 @@ async def _perform(db: AsyncSession, user: User, sid: str, p: ProposedAction, ag
     target = await erp.current_target(db)
     gw = erp.ErpGateway(sid, Caller.EXECUTOR, target, read_methods=defn.erp_read_methods if defn else frozenset(),
                         write_methods=defn.erp_write_methods if defn else frozenset())
+    extra = None
     try:
         if action == "insert_draft":
             if doctype == "ToDo" and not payload.get("allocated_to"):
@@ -121,6 +122,8 @@ async def _perform(db: AsyncSession, user: User, sid: str, p: ProposedAction, ag
         else:
             result = await gw.call_method(name or "", **payload)
             res_doctype, res_name = doctype, (result.get("name") if isinstance(result, dict) else None)
+            if isinstance(result, dict) and "added" in result:  # add_boq_lines: what was added, skipped and missing stays visible on the proposal
+                extra = {"added": sorted(result.get("added") or []), "skipped": result.get("skipped") or [], "missing": result.get("missing") or {}}
     except ErpError as e:
         p = await db.get(ProposedAction, proposal_id, populate_existing=True)
         p.status, p.erp_error = "failed", e.message[:1000]
@@ -134,6 +137,8 @@ async def _perform(db: AsyncSession, user: User, sid: str, p: ProposedAction, ag
         raise ProposalError(status, e.type, e.message) from None
     p = await db.get(ProposedAction, proposal_id, populate_existing=True)
     p.status, p.result_doctype, p.result_name, p.payload = "executed", res_doctype, res_name, None
+    if extra is not None:
+        p.preview = {**(p.preview or {}), "result": extra}
     audit.record(db, "proposal_approved", user.id, "proposal", p.id, after={"doctype": res_doctype, "name": res_name})
     await _settle_run(db, run_id)
     await db.commit()
@@ -185,6 +190,34 @@ async def pending_count(db: AsyncSession, user: User) -> int:
     return (await db.execute(select(func.count()).select_from(ProposedAction)
                              .where(ProposedAction.user_id == user.id, ProposedAction.status == "pending",
                                     ProposedAction.expires_at > _now()))).scalar_one()
+
+
+MAX_EDIT = 1000
+
+
+async def edit(db: AsyncSession, user: User, proposal_id, fields: dict) -> ProposedAction:
+    """The runner edits fields of a pending proposal before approving it (FR-AGT-08, D23). Only fields the proposal declares in `preview.editable`;
+    each value must stay a non-empty string. Everything else in the payload is untouched, so an edit can never add a field or change the target."""
+    p = await _load(db, user, proposal_id)
+    if p.user_id != user.id:
+        raise ProposalError(403, "PermissionError", "Only the person who started the run can edit its proposals")
+    editable = set((p.preview or {}).get("editable") or [])
+    if p.status != "pending" or p.payload is None:
+        raise ProposalError(409, "AlreadyHandled", "This proposal can no longer be edited")
+    if not fields or not set(fields) <= editable:
+        raise ProposalError(422, "ValidationError", "Only these fields can be edited: " + (", ".join(sorted(editable)) or "none"))
+    clean = {}
+    for k, v in fields.items():
+        if not isinstance(v, str) or not v.strip() or len(v) > MAX_EDIT:
+            raise ProposalError(422, "ValidationError", f"{k} must be a non-empty text of at most {MAX_EDIT} characters")
+        clean[k] = v.strip()
+    p.payload = {**p.payload, **clean}
+    shown = [{**f, "value": clean[f["key"]]} if f.get("key") in clean else f for f in (p.preview or {}).get("fields", [])]
+    p.preview = {**(p.preview or {}), "fields": shown, "edited": True}
+    audit.record(db, "proposal_edited", user.id, "proposal", p.id, after={"fields": sorted(clean)})
+    await db.commit()
+    await run_events.publish(p.run_id, "proposal.decided")
+    return p
 
 
 def view(p: ProposedAction, agent_slug: str | None = None, link: str | None = None) -> dict:

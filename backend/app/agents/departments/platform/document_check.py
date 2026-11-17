@@ -49,10 +49,10 @@ async def propose_todo(wrapper: RunContextWrapper[AgentContext], description: st
         doc = {"doctype": "ToDo", "description": description[:1000], "status": "Open", "allocated_to": None}
         if project:
             doc.update(reference_type="Project", reference_name=project)
-        fields = [{"label": "Description", "value": doc["description"]}]
+        fields = [{"label": "Description", "value": doc["description"], "key": "description"}]
         if project:
             fields.append({"label": "Project", "value": project})
-        preview = {"title": "ToDo", "fields": fields}
+        preview = {"title": "ToDo", "fields": fields, "editable": ["description"]}  # the user may edit these fields before approving (AGT-08)
         pid = await ctx.propose("insert_draft", "ToDo", doc, preview)
         t["result"] = {"proposal": pid}
         return "Proposal created; the user will review it"

@@ -47,6 +47,9 @@ class MatchLine(BaseModel):
     ambiguous: bool
     problems: list[str]
     needs_template: bool
+    quantity: float | None = None
+    section: str = ""
+    part: str = "main"
     approved: bool = False
 
 
@@ -75,7 +78,7 @@ class BreakdownEngineer(AgentDefinition):
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
     ]
     output_schema = MatchOutput
-    erp_read_methods = {V1 + "list_work_item_templates", V1 + "list_item_options"}
+    erp_read_methods = {V1 + "list_work_item_templates", V1 + "list_item_options", V1 + "get_tender_view"}
     # The agent itself writes nothing. These are what the Push action may call, as proposals the engineer confirms (M-33, M-36).
     erp_write_methods = {V1 + "create_work_item_template", V1 + "create_work_item_template_draft", V1 + "add_boq_lines"}
 
@@ -222,7 +225,8 @@ class BreakdownEngineer(AgentDefinition):
             m, d = matches[ln.no], decided[ln.no]
             out.append(MatchLine(boq_item_no=ln.no, description=ln.text, unit=ln.uom, status=d["status"], template=d["template"], template_name=d["name"], reason=d["reason"],
                                  candidates=[CandidateOut(template=c.template, template_name=c.template_name, uom=c.uom, score=c.score, reasons=c.reasons) for c in m.candidates[:3]],
-                                 ambiguous=m.ambiguous, problems=m.problems, needs_template=d["template"] is None))
+                                 ambiguous=m.ambiguous, problems=m.problems, needs_template=d["template"] is None,
+                                 quantity=ln.qty, section=ln.section, part=ln.part))
         none_ids = [x.boq_item_no for x in out if x.needs_template]
         matched = sum(1 for x in out if x.template)
         ar = ctx.language == "ar"

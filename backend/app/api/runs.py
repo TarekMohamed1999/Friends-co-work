@@ -17,6 +17,7 @@ from app.core.config import get_config
 from app.core.db import get_db
 from app.core.redis import redis
 from app.core.security import encrypt
+from app.erp.errors import ErpError
 from app.models import Agent, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
 from app.services import audit, intake, run_events, runs, versions
 
@@ -359,3 +360,59 @@ async def push_templates(run_id: str, body: PushBody, user: User = Depends(curre
         raise err(e.status, e.type, e.message) from None
     await run_events.publish(uuid.UUID(run_id), "proposal.decided")
     return {**result, "plan": push.public(planned)}
+
+
+class AddBody(BaseModel):
+    tender: str = Field(min_length=1, max_length=140)
+    numbers: list[str] = Field(default_factory=list, max_length=1000)
+    approved: bool = True
+    confirmed: bool = False
+
+
+@router.post("/runs/{run_id}/tender/add/preview")
+async def add_preview(run_id: str, body: AddBody, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+    """What Add all to Tender would send, and what it leaves out (M-36). Reads the Tender as the user; writes nothing."""
+    from app.erp import gateway as erp_gw
+    from app.erp.policy import Caller
+    from app.services import proposals, push
+    try:
+        rid = uuid.UUID(run_id)
+        run = await db.get(Run, rid)
+        defn = registry.get((await db.get(Agent, run.agent_id)).slug) if run else None
+        gw = erp_gw.ErpGateway(s.sid, Caller.AGENT_TOOL, await erp_gw.current_target(db), read_methods=defn.erp_read_methods if defn else frozenset())
+        return await push.plan_add(db, user, rid, body.tender, body.numbers, body.approved, gw)
+    except ValueError:
+        raise err(404, "NotFound", "Run not found") from None
+    except proposals.ProposalError as e:
+        raise err(e.status, e.type, e.message) from None
+    except ErpError as e:
+        raise err(422, e.type, e.message) from None
+
+
+@router.post("/runs/{run_id}/tender/add")
+async def add_to_tender(run_id: str, body: AddBody, user: User = Depends(current_user), s=Depends(current_session), db: AsyncSession = Depends(get_db)):
+    """Add the ticked lines to the Tender in one call, after the engineer's confirmation (M-36). Lines with no template are reported, not added."""
+    from app.erp import gateway as erp_gw
+    from app.erp.policy import Caller
+    from app.services import proposals, push
+    if not body.confirmed:
+        raise err(422, "ConfirmationRequired", "Confirm the list before anything is added")
+    try:
+        rid = uuid.UUID(run_id)
+        run = await db.get(Run, rid)
+        defn = registry.get((await db.get(Agent, run.agent_id)).slug) if run else None
+        gw = erp_gw.ErpGateway(s.sid, Caller.AGENT_TOOL, await erp_gw.current_target(db), read_methods=defn.erp_read_methods if defn else frozenset())
+        planned = await push.plan_add(db, user, rid, body.tender, body.numbers, body.approved, gw)
+        if not planned["add"]:
+            raise err(422, "NothingToAdd", "No ticked line has a template and a quantity yet")
+        p = await push.create_add(db, user, rid, planned)
+        await db.commit()
+        p, _link = await proposals.approve(db, user, s.sid, p.id)
+    except ValueError:
+        raise err(404, "NotFound", "Run not found") from None
+    except proposals.ProposalError as e:
+        raise err(e.status, e.type, e.message) from None
+    except ErpError as e:
+        raise err(422, e.type, e.message) from None
+    await run_events.publish(rid, "proposal.decided")
+    return {"added": (p.preview or {}).get("result", {}), "left_out": planned["left_out"], "tender": planned["tender"]}
