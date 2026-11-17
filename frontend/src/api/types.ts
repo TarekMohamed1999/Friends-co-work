@@ -123,9 +123,21 @@ export interface Proposal extends RunProposal {
   decided_at: string | null
   erp_link: string | null
 }
+export interface RunQuestion {
+  id: string
+  seq: number
+  question: string
+  options: { label: string; value: string }[]
+  allow_free_text: boolean
+  status: 'open' | 'answered' | 'expired'
+  answer: string | null
+  expires_at: string | null
+}
 export interface RunSnapshot {
   id: string
   status: RunStatus
+  question?: RunQuestion | null // the open question, when the run is waiting for the user
+  questions?: RunQuestion[]
   summary: string
   output: { answer?: string; facts?: Fact[]; not_found?: string[] } | null
   error: { type: string; message: string } | null

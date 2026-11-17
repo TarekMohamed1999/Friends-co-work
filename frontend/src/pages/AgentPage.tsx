@@ -7,6 +7,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, V1 } from '@/api/client'
 import { RUN_DONE } from '@/api/types'
 import { FileDrop, PlanList, RunProgress } from '@/components/agent'
+import { AnsweredQuestions, QuestionCard } from '@/components/question'
 import { RunResult } from '@/components/run'
 import { ErrorNote, PageHeader } from '@/components/states'
 import { Button } from '@/components/ui/button'
@@ -89,6 +90,10 @@ export default function AgentPage() {
       </section>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
+          {runId && run?.question && <QuestionCard key={run.question.id} runId={runId} question={run.question} />}
+          {run && run.questions && run.questions.some((q) => q.status !== 'open') && (
+            <Card title={t('agent.question.history')}><AnsweredQuestions questions={run.questions} /></Card>
+          )}
           <Card title={t('agent.review')}><RunResult run={runId ? run : null} /></Card>
         </div>
         <div className="flex w-full flex-col gap-5 lg:w-96 lg:shrink-0">

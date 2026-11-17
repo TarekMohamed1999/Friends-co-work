@@ -111,6 +111,16 @@
       "doing": "in progress",
       "done": "done",
       "skipped": "skipped"
+    },
+    "question": {
+      "title": "The agent needs your answer",
+      "options": "Options",
+      "other": "Something else",
+      "yourAnswer": "Your answer",
+      "send": "Send answer",
+      "history": "Questions and answers",
+      "expired": "No answer was given in time",
+      "purged": "Deleted after the retention period"
     }
   },
   "run": {
