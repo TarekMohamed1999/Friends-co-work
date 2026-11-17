@@ -34,6 +34,18 @@ What is new: migration 0003 (questions, messages, outputs, package order on prop
 | D24 | Pricing writes | BRD Q18 | T5 reads and shows prices in Sprint 2. Prices land on the **Tender's resource rows**, never on templates (M-29, Q18 answered). Writing them needs a contracting method that does not exist (`update_tender_resource_rates`, an ERP change specified in [erp/01-update-tender-resource-rates.md](erp/01-update-tender-resource-rates.md) and reviewed separately); until it exists T5 writes nothing. | Avoids inventing an ERP write path. |
 | D25 | Question and pricing settings | FR-AGT-11, Q19 | New settings: `question.expiry_hours` (24) and `pricing.*` rules (documents, maximum age, pick rule, scope), editable by the admin. | Config is data, capability is code. |
 
+### Changes after review with Tarek (17 Nov 2026)
+
+The agent specs were reviewed one by one; these decisions change the table above where they differ (the decision numbers are in `memory.md`):
+
+- **D22 (package approval) is simplified.** There is no single "approve package" execution. The engineer confirms **Push** (one template) or **Push approved** (all ticked templates), and later **Add all to Tender**, each behind a confirmation that lists what will be created (M-33, M-34, M-36, M-52). Each write is still its own proposal. Because the Tender lines are added **after** the templates exist, `add_boq_lines` can use the template names the ERP actually returned, so the `{"$ref"}` mechanism may not be needed; keep it only if a step still has to chain two writes in one confirmation. Package ordering columns stay (`position`) for display.
+- **T4 is not an agent** (M-33): no child run, no model. It is the two push actions on the review screen. It creates **no Items** (M-38).
+- **D23 (edit before approve):** the review screen edits at line level, including **adding, editing and removing breakdown lines** with an ERP item picker (M-35) and entering a missing item code on the screen (M-39). The single-proposal edit stays on the cut line.
+- **Approval is per line** with a "select all without flags" action (M-52).
+- **T6 chat is built last** and is first on the cut line (M-53).
+- **Pricing:** prices land on the Tender's resource rows through a new ERP method (M-29, M-46, [erp/01-update-tender-resource-rates.md](erp/01-update-tender-resource-rates.md)); price sources, age limit, default average and the engineer-confirmed exchange rate are in M-41, M-44, M-45. Optional internet search and uploaded price lists (M-42, M-43) add the `price_lists` tables and are on the cut line.
+- **Models:** starting models per agent and the strict zero-retention rule are in M-48 to M-51.
+
 ## 2. Environment facts
 
 Same dev VM as Sprint 1 (no Docker, 4 CPU, about 9.5 GB RAM shared with the ERP, two workers). Production is the Docker package of Sprint 1, not yet verified (Q1). The ERP test site is `site1.local`; the contracting app's v1 methods used here were read on 17 Nov 2026 in `contracting/api/external/` (`list_work_item_templates`, `list_item_options`, `get_tender_view`, `create_work_item_template_draft`, `create_work_item_template`, `create_resource_item`, `add_boq_lines`, `update_tender_boq_quantities`, `create_revised_version`). All run as the calling user. Methods are called as `contracting.contracting.api.external.v1.<name>`.
