@@ -462,8 +462,9 @@
     "remove": "Remove {{item}}",
     "empty": "No breakdown lines yet.",
     "add": "Add a line",
-    "partOfNew": "Part of the new line",
-    "pickItem": "Pick an ERP item for the new line",
+    "emptyPart": "Nothing here yet.",
+    "addTo": "Add to {{part}}",
+    "pickItemIn": "Pick an ERP item for {{part}}",
     "part": {
       "material_items": "Materials (and small tools)",
       "labor_items": "Labour",

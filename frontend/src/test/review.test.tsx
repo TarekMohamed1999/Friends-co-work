@@ -106,8 +106,8 @@ describe('BreakdownEditor', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, [{ name: 'PUMP-1', item_name: 'Concrete pump', item_group: 'Equipment', stock_uom: 'Hr' }])))
     const change = vi.fn()
     renderWith(<BreakdownEditor lines={[bl()]} readOnly={false} onChange={change} />)
-    fireEvent.change(screen.getByLabelText('Part of the new line'), { target: { value: 'equipment_items' } })
-    fireEvent.change(screen.getByLabelText('Pick an ERP item for the new line'), { target: { value: 'pump' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Equipment' }))
+    fireEvent.change(screen.getByLabelText('Pick an ERP item for Equipment'), { target: { value: 'pump' } })
     fireEvent.click(await screen.findByRole('button', { name: /Concrete pump/ }))
     expect(change).toHaveBeenLastCalledWith([bl(), { table: 'equipment_items', item: 'PUMP-1', item_label: 'Concrete pump', qty_per_unit: 1, source: 'added' }])
     fireEvent.click(screen.getByRole('button', { name: 'Remove Sand' }))
@@ -116,7 +116,7 @@ describe('BreakdownEditor', () => {
   it('is read only for an older version', () => {
     renderWith(<BreakdownEditor lines={[bl()]} readOnly onChange={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Remove Sand' })).toBeNull()
-    expect(screen.queryByLabelText('Pick an ERP item for the new line')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Add to/ })).toBeNull()
   })
 })
 

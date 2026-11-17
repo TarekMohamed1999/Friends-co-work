@@ -99,51 +99,49 @@ export default function AgentPage() {
         <RunProgress steps={run?.steps ?? []} />
         {run && <span className="ms-auto text-xs text-muted-foreground">{t(`run.status.${run.status}`)}</span>}
       </section>
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {runId && run?.question && <QuestionCard key={run.question.id} runId={runId} question={run.question} />}
-          {run && run.questions && run.questions.some((q) => q.status !== 'open') && (
-            <Card title={t('agent.question.history')}><AnsweredQuestions questions={run.questions} /></Card>
-          )}
-          <Card
-            title={t('agent.review')}
-            aside={run?.versions && latest ? <VersionPicker versions={run.versions} value={older ? viewVersion! : latest} onChange={(v) => setViewVersion(v === latest ? null : v)} /> : undefined}
-          >
-            {older && <p role="status" className="rounded-lg bg-gold-soft px-3 py-2 text-sm text-gold-text">{t('agent.version.readOnly', { n: viewVersion })}</p>}
-            <RunResult run={runId ? run : null} output={older ? oldOutput.data?.output ?? null : undefined} readOnly={older} onChanged={refresh} />
-          </Card>
-        </div>
-        <div className="flex w-full flex-col gap-5 lg:w-96 lg:shrink-0">
-          <Card title={t('agent.inputs')}>
-            <form onSubmit={submit} className="flex flex-col gap-4">
-              {data.inputs.map((f) =>
-                f.type === 'file' ? (
-                  <div key={f.key} className="flex flex-col gap-1.5">
-                    <Label>{pick(f, 'label', lang)}</Label>
-                    <FileDrop types={data.limits.types} maxMb={data.limits.max_mb} maxPages={data.limits.max_pages} file={files[f.key] ?? null} onChange={(file) => setFiles((s) => ({ ...s, [f.key]: file }))} />
-                  </div>
-                ) : (
-                  <div key={f.key} className="flex flex-col gap-1.5">
-                    <Label htmlFor={f.key}>{pick(f, 'label', lang)}</Label>
-                    <Textarea id={f.key} rows={3} value={values[f.key] ?? ''} onChange={(e) => setValues((s) => ({ ...s, [f.key]: e.target.value }))} />
-                  </div>
-                ),
-              )}
-              {startError && <ErrorNote message={startError} />}
-              {active ? (
-                <Button type="button" variant="outline" className="h-12 text-base" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{t('agent.stop')}</Button>
-              ) : runId ? (
-                <Button type="button" className="h-12 text-base" onClick={again}>{t('agent.newRun')}</Button>
+      <Card title={t('agent.inputs')}>
+        <form onSubmit={submit} className="flex flex-col gap-4 lg:flex-row lg:items-end">
+          <div className="grid flex-1 gap-4 md:grid-cols-2">
+            {data.inputs.map((f) =>
+              f.type === 'file' ? (
+                <div key={f.key} className="flex flex-col gap-1.5">
+                  <Label>{pick(f, 'label', lang)}</Label>
+                  <FileDrop types={data.limits.types} maxMb={data.limits.max_mb} maxPages={data.limits.max_pages} file={files[f.key] ?? null} onChange={(file) => setFiles((s) => ({ ...s, [f.key]: file }))} />
+                </div>
               ) : (
-                <Button type="submit" disabled={!ready || start.isPending} className="h-12 text-base">{t('agent.run')}</Button>
-              )}
-              {!data.is_enabled || !data.can_run ? <p className="text-xs leading-relaxed text-muted-foreground">{t('agent.noAccess')}</p> : null}
-            </form>
-          </Card>
-          <Card title={t('agent.planTitle')}><PlanList items={run?.plan ?? []} /></Card>
-          {run && data.can_correct && <Card title={t('agent.chat.title')}><RunChat run={run} canCorrect={data.can_correct} onSent={refresh} /></Card>}
-        </div>
-      </div>
+                <div key={f.key} className="flex flex-col gap-1.5">
+                  <Label htmlFor={f.key}>{pick(f, 'label', lang)}</Label>
+                  <Textarea id={f.key} rows={3} value={values[f.key] ?? ''} onChange={(e) => setValues((s) => ({ ...s, [f.key]: e.target.value }))} />
+                </div>
+              ),
+            )}
+          </div>
+          <div className="flex flex-col gap-2 lg:w-56 lg:shrink-0">
+            {startError && <ErrorNote message={startError} />}
+            {active ? (
+              <Button type="button" variant="outline" className="h-12 text-base" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{t('agent.stop')}</Button>
+            ) : runId ? (
+              <Button type="button" className="h-12 text-base" onClick={again}>{t('agent.newRun')}</Button>
+            ) : (
+              <Button type="submit" disabled={!ready || start.isPending} className="h-12 text-base">{t('agent.run')}</Button>
+            )}
+            {!data.is_enabled || !data.can_run ? <p className="text-xs leading-relaxed text-muted-foreground">{t('agent.noAccess')}</p> : null}
+          </div>
+        </form>
+      </Card>
+      <Card title={t('agent.planTitle')}><PlanList items={run?.plan ?? []} /></Card>
+      {runId && run?.question && <QuestionCard key={run.question.id} runId={runId} question={run.question} />}
+      {run && run.questions && run.questions.some((q) => q.status !== 'open') && (
+        <Card title={t('agent.question.history')}><AnsweredQuestions questions={run.questions} /></Card>
+      )}
+      <Card
+        title={t('agent.review')}
+        aside={run?.versions && latest ? <VersionPicker versions={run.versions} value={older ? viewVersion! : latest} onChange={(v) => setViewVersion(v === latest ? null : v)} /> : undefined}
+      >
+        {older && <p role="status" className="rounded-lg bg-gold-soft px-3 py-2 text-sm text-gold-text">{t('agent.version.readOnly', { n: viewVersion })}</p>}
+        <RunResult run={runId ? run : null} output={older ? oldOutput.data?.output ?? null : undefined} readOnly={older} onChanged={refresh} />
+      </Card>
+      {run && data.can_correct && <Card title={t('agent.chat.title')}><RunChat run={run} canCorrect={data.can_correct} onSent={refresh} /></Card>}
     </div>
   )
 }

@@ -65,23 +65,26 @@ function ItemCodeField({ onFound }: { onFound: (item: ErpItem) => void }) {
   )
 }
 
-/** Add, edit and remove the lines of a proposed template's breakdown, in the four parts (M-35). Every line shows where it came from. */
+/** One work item's breakdown, in four sections: materials, labour, subcontract, equipment. Each section lists its lines (with where each came from) and has its own "add" (M-35). */
 export function BreakdownEditor({ lines, readOnly, onChange }: { lines: BreakdownLine[]; readOnly: boolean; onChange: (lines: BreakdownLine[]) => void }) {
   const { t } = useTranslation()
-  const [part, setPart] = useState<BreakdownLine['table']>('material_items')
+  const [adding, setAdding] = useState<BreakdownLine['table'] | null>(null)
   const set = (i: number, patch: Partial<BreakdownLine>) => onChange(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
+    <div className="grid gap-3 md:grid-cols-2">
       {PARTS.map((p) => {
         const rows = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.table === p)
-        if (rows.length === 0) return null
+        if (readOnly && rows.length === 0) return null
         return (
-          <div key={p} className="flex flex-col gap-1.5">
-            <h4 className="text-xs font-semibold text-muted-foreground uppercase">{t(`breakdown.part.${p}`)}</h4>
+          <section key={p} aria-label={t(`breakdown.part.${p}`)} className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3">
+            <h4 className="flex items-center justify-between text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t(`breakdown.part.${p}`)}<span className="rounded-full bg-background px-2 py-0.5 font-medium normal-case">{rows.length}</span>
+            </h4>
+            {rows.length === 0 && <p className="text-xs text-muted-foreground">{t('breakdown.emptyPart')}</p>}
             <ul className="flex flex-col gap-2">
               {rows.map(({ l, i }) => (
                 <li key={i} className="flex flex-wrap items-start gap-2 rounded-lg border bg-background p-2 text-sm">
-                  <div className="min-w-48 flex-1">
+                  <div className="min-w-40 flex-1">
                     {l.item ? (
                       <p><span dir="auto" className="font-medium">{l.item_label}</span> <span dir="ltr" className="text-xs text-muted-foreground">{l.item}</span></p>
                     ) : (
@@ -106,19 +109,15 @@ export function BreakdownEditor({ lines, readOnly, onChange }: { lines: Breakdow
                 </li>
               ))}
             </ul>
-          </div>
+            {!readOnly && (adding === p ? (
+              <ItemPicker label={t('breakdown.pickItemIn', { part: t(`breakdown.part.${p}`) })}
+                onPick={(it) => { onChange([...lines, { table: p, item: it.name, item_label: it.item_name ?? it.name, qty_per_unit: 1, source: 'added' }]); setAdding(null) }} />
+            ) : (
+              <Button type="button" variant="ghost" className="h-9 w-fit gap-1.5 px-2 text-xs" onClick={() => setAdding(p)}><Plus className="size-3.5" aria-hidden />{t('breakdown.addTo', { part: t(`breakdown.part.${p}`) })}</Button>
+            ))}
+          </section>
         )
       })}
-      {lines.length === 0 && <p className="text-xs text-muted-foreground">{t('breakdown.empty')}</p>}
-      {!readOnly && (
-        <div className="flex flex-col gap-2 border-t pt-2">
-          <div className="flex items-center gap-2 text-xs font-semibold"><Plus className="size-3.5" aria-hidden />{t('breakdown.add')}</div>
-          <select aria-label={t('breakdown.partOfNew')} className="h-10 w-fit rounded-lg border bg-background px-2 text-sm" value={part} onChange={(e) => setPart(e.target.value as BreakdownLine['table'])}>
-            {PARTS.map((p) => <option key={p} value={p}>{t(`breakdown.part.${p}`)}</option>)}
-          </select>
-          <ItemPicker label={t('breakdown.pickItem')} onPick={(it) => onChange([...lines, { table: part, item: it.name, item_label: it.item_name ?? it.name, qty_per_unit: 1, source: 'added' }])} />
-        </div>
-      )}
     </div>
   )
 }

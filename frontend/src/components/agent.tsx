@@ -40,16 +40,15 @@ export function PlanList({ items }: { items: PlanItem[] }) {
   const done = items.filter((i) => i.state === 'done' || i.state === 'skipped').length
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>{t('agent.planCount', { done, total: items.length })}</span>
-      </div>
+      <span className="text-sm text-muted-foreground">{t('agent.planCount', { done, total: items.length })}</span>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
         <div className="h-full bg-primary transition-all" style={{ width: `${(done / items.length) * 100}%` }} />
       </div>
-      <ul className="flex flex-col gap-1.5">
+      <ol aria-label={t('agent.planTitle')} className="flex gap-0 overflow-x-auto pb-1">
         {items.map((it, i) => (
-          <li key={i} className={cn('flex min-h-8 items-start gap-2.5 text-sm', it.state === 'doing' ? 'font-semibold' : it.state === 'todo' ? 'text-muted-foreground' : 'text-foreground/80', it.state === 'skipped' && 'line-through')}>
-            <span className="mt-0.5" aria-hidden>
+          <li key={i} className={cn('relative flex min-w-32 flex-1 flex-col items-center gap-1.5 px-2 text-center text-sm', it.state === 'doing' ? 'font-semibold' : it.state === 'todo' ? 'text-muted-foreground' : 'text-foreground/80', it.state === 'skipped' && 'line-through')}>
+            {i > 0 && <span aria-hidden className={cn('absolute top-3 -start-1/2 h-0.5 w-full', items[i - 1].state === 'done' || items[i - 1].state === 'skipped' ? 'bg-primary' : 'bg-muted')} />}
+            <span className="relative z-10 flex size-6 items-center justify-center rounded-full border bg-background" aria-hidden>
               {it.state === 'done' ? <Check className="size-4 text-primary" /> : it.state === 'doing' ? <CircleDot className="size-4 text-gold" /> : it.state === 'skipped' ? <X className="size-4" /> : <Circle className="size-4" />}
             </span>
             <span>
@@ -59,7 +58,7 @@ export function PlanList({ items }: { items: PlanItem[] }) {
             </span>
           </li>
         ))}
-      </ul>
+      </ol>
     </div>
   )
 }

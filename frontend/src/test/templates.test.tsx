@@ -69,7 +69,7 @@ describe('TitleResult', () => {
   })
   it('renders in Arabic', () => {
     renderWith(<TitleResult runId="r1" readOnly={false} output={out([line('1')])} />, { language: 'ar' })
-    expect(screen.getByText('عنوان القالب')).toBeInTheDocument()
+    expect(screen.getByText('المواد (والعدد الصغيرة)')).toBeInTheDocument()
   })
 })
 
