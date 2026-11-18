@@ -31,7 +31,7 @@ For a BOQ line that has no Work Item Template, propose the template's title, uni
 | # | Step | Done by | Detail |
 | --- | --- | --- | --- |
 | 1 | Clean the text | Code | Remove the measure prefix, drawing and project codes, boilerplate clauses (port of hub `template_summary`) |
-| 2 | Draft the title and description | Model | Rules of `docs/template-rules.md`: keep the work, material, element and every specification; expand abbreviations; Western digits |
+| 2 | Draft the title and description | Model | Rules of `backend/app/agents/departments/tender/template_rules.md`: keep the work, material, element and every specification; expand abbreviations; Western digits |
 | 3 | Check | Code | Every number appears in the source; no word outside the source (flagged for review); at most 120 characters; the ERP code `WI-` + name fits 140 |
 | 4 | Retry or shorten | Model | One retry with the failed checks named; never drop a number to fit |
 | 5 | Find duplicates | Code | Normalised comparison against existing template names; near matches are warnings, and a close match becomes a question (reuse or new) |

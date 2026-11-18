@@ -10,6 +10,7 @@ import pytest
 import respx
 from sqlalchemy import select
 
+from app.agents.departments.tender import breakdown as bd
 from app.models import Agent, AgentGrant
 from app.services import runs
 from tests.helpers import ERP
@@ -25,6 +26,15 @@ LINES = ["حفر للاساسات في جميع انواع التربه", "خر�
 PAINT_TITLE = "دهان واجهات بالبوية البلاستيك"
 
 
+ANALYSIS = {"trade": "painting", "main_element": "plastic paint", "specification": "3 coats", "unit": "m2", "scope": "supply and apply",
+            "method": ["prepare the surface", "apply the coats"]}
+
+
+def suggestion_rows(rows, lines):
+    """A suggestion answer as the model gives it (prompt t2-7): the analysis first, then lines with their unit and basis."""
+    return {"rows": [{"row": r, "analysis": ANALYSIS, "lines": [{"unit": "unit", "basis": "test norm"} | x for x in lines]} for r in rows]}
+
+
 def fake_model(seen):
     def respond(request):
         body = json.loads(request.content)["messages"]
@@ -35,10 +45,11 @@ def fake_model(seen):
             return completion({"content": json.dumps({"rows": [{"row": r, "template_number": 1, "reason": "same work"} for r in rows]})})
         if "## Breakdown rules" in text:
             seen.append("suggest")
+            seen.append(("suggest_request", json.loads(request.content).get("temperature"), "BOQ unit:" in text))
             lines = [{"table": "material_items", "item_name": "Plastic paint", "qty_per_unit": 0.25},
                      {"table": "labor_items", "item_name": "Painter", "qty_per_unit": 0.5},
                      {"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}]
-            return completion({"content": json.dumps({"rows": [{"row": r, "lines": lines} for r in rows]})})
+            return completion({"content": json.dumps(suggestion_rows(rows, lines))})
         if "## Searching the ERP item list" in text:
             seen.append("queries")
             return completion({"content": json.dumps({"rows": [{"row": r, "queries": ["دهان", "Paint"]} for r in rows]})})
@@ -109,6 +120,8 @@ async def test_match_ask_choose_and_propose_a_template_with_its_breakdown(client
     gap = next(b for b in tpl["breakdown"] if b["item_label"] == "Plastic paint")
     assert gap["item"] is None and tpl["blocked"] and any("no ERP item code" in p for p in tpl["problems"])  # an unknown material blocks the push, never created
     assert out["material_gaps"] == ["Plastic paint"]
+    assert gap["unit"] == "unit" and gap["basis"] == "test norm"  # the model's unit and basis travel to the engineer's screen (t2-7)
+    assert ("suggest_request", 0, True) in t2["seen"]  # the breakdown call runs at temperature 0 and is given the BOQ unit
     assert t2["posts"].call_count == 0  # no ERP write
     assert t2["seen"].count("choose") == 1 and t2["seen"].count("suggest") == 1 and t2["seen"].count("title") >= 1
 
@@ -195,7 +208,7 @@ def style_model(seen, returns):
             seen.append(("row_styles", text.count("(style: SUBCONTRACT)"), text.count("(style: SELF IMPLEMENTATION)")))
             seen.append(("suggest_style", "SUBCONTRACT" if "(style: SUBCONTRACT)" in text else "SELF" if "(style: SELF IMPLEMENTATION)" in text else "none"))
             rows = [int(r) for r in re.findall(r"### row (\d+)", text)]
-            return completion({"content": json.dumps({"rows": [{"row": r, "lines": returns} for r in rows]})})
+            return completion({"content": json.dumps(suggestion_rows(rows, returns))})
         return base(request)
     return respond
 
@@ -273,3 +286,10 @@ async def test_a_given_style_in_other_words_skips_the_question_and_no_question_w
     assert out["templates"][0]["style"] == "subcontract"
     done = await run_to_end(client, t2, [LINES[0]], style=None)  # a line that matches a template: nothing to propose, nothing to ask
     assert done["status"] == "completed" and done["output"]["templates"] == []
+
+
+def test_the_suggest_prompt_gives_the_boq_unit_and_the_rules_ask_for_analysis_first():
+    p = bd.suggest_prompt([(1, "خرسانة مسلحة للأسقف", "", [], "self", [], [], "Cubic Meter")])
+    assert p.startswith("### row 1") and "BOQ unit: Cubic Meter" in p
+    assert "BOQ unit: not given" in bd.suggest_prompt([(1, "x", "", [])])
+    assert "fill `analysis` before any line" in bd.SUGGEST_RULES and list(bd.LineSuggestion.model_fields) == ["row", "analysis", "lines"]

@@ -492,6 +492,8 @@
     "noSuchItem": "No ERP item has this code. Enter the code of an existing item.",
     "noItemFound": "no item found in the ERP",
     "addedByYou": "added by you",
+    "basis": "Basis ({{unit}})",
+    "basisNoUnit": "Basis",
     "qty": "Quantity per unit",
     "qtyOf": "Quantity per unit of {{item}}",
     "remove": "Remove {{item}}",

@@ -167,6 +167,8 @@ export interface BreakdownLine {
   item_label: string
   qty_per_unit: number
   source: string
+  unit?: string // the unit the model gave the quantity in (prompt t2-7)
+  basis?: string // why the quantity is what it is: norm, arithmetic, waste (prompt t2-7)
   match?: string
   options?: { item: string; item_label: string }[]
   suggestion?: { item: string; item_label: string; reason: string } | null // a real ERP item the agent judged to be the same resource; the engineer accepts it

@@ -31,6 +31,7 @@ class Want:
     name: str
     part: str
     line: str  # the BOQ line text the suggestion is for
+    unit: str = ""  # the unit the suggestion's quantity was given in (prompt t2-8), a hint for the judge
 
 
 class Retriever(Protocol):
@@ -97,7 +98,7 @@ async def resolve(ctx: AgentContext, wants: list[Want], retriever: Retriever | N
             judge_rows = [(n, w) for n, w in enumerate(pending, start=1) if cands.get(w.key)]
             verdicts: dict[int, bd.Judgement] = {}
             if judge_rows:
-                jr = await ctx.run_json(bd.JUDGE_RULES, bd.judge_prompt([(n, w.name, PART_NAMES.get(w.part, w.part), w.line, cands[w.key]) for n, w in judge_rows]), bd.Judgements)
+                jr = await ctx.run_json(bd.JUDGE_RULES, bd.judge_prompt([(n, w.name, PART_NAMES.get(w.part, w.part), w.line, cands[w.key], w.unit) for n, w in judge_rows]), bd.Judgements)
                 verdicts = {j.row: j for j in jr.rows}
             again = []
             for n, w in enumerate(pending, start=1):

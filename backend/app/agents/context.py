@@ -65,7 +65,7 @@ class AgentContext:
             out.extend(await client.embed(self.conn, model, texts[i:i + 64]))
         return out
 
-    async def run_json(self, instructions: str, text: "str | list[dict]", schema, extra_body: dict | None = None):
+    async def run_json(self, instructions: str, text: "str | list[dict]", schema, extra_body: dict | None = None, temperature: float | None = None):
         """One model call with a structured answer, for a step of a code-driven agent. Goes through the same gateway, caps and audit as any call.
         `text` is a string, or a list of content parts (text and image_url) for pages read by a vision model."""
         from agents import Agent as SdkAgent
@@ -76,6 +76,9 @@ class AgentContext:
         if extra_body:  # e.g. the web-search plugin of the provider; the gateway still adds zero retention to the body
             from agents import ModelSettings
             settings = settings.resolve(ModelSettings(extra_body=extra_body)) if settings else ModelSettings(extra_body=extra_body)
+        if temperature is not None:  # e.g. 0 for a step whose answer must be the same on every run (T2's breakdown)
+            from agents import ModelSettings
+            settings = settings.resolve(ModelSettings(temperature=temperature)) if settings else ModelSettings(temperature=temperature)
         sdk = SdkAgent(name="step", instructions=instructions, model=self.model, output_type=schema, model_settings=settings)
         res = await Runner.run(sdk, [{"role": "user", "content": text}], context=self, max_turns=self.max_turns)
         return res.final_output

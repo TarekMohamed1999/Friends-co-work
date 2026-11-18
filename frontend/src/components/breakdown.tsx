@@ -107,6 +107,7 @@ export function BreakdownEditor({ lines, readOnly, onChange, prices, onPrice }: 
                       </div>
                     )}
                     <p className="text-xs text-muted-foreground">{l.source === 'added' ? t('breakdown.addedByYou') : l.source}{l.match === 'close' ? ` · ${t('breakdown.closeMatch')}` : ''}</p>
+                    {l.basis && <p className="text-xs text-muted-foreground">{l.unit ? t('breakdown.basis', { unit: l.unit }) : t('breakdown.basisNoUnit')}: {l.basis}</p>}
                     {(() => { const pr = prices?.find((x) => x.table === l.table && x.item === l.item); return pr && onPrice ? <div className="mt-1"><PriceCell price={pr} readOnly={readOnly} onChange={(patch) => onPrice(pr, patch)} /></div> : null })()}
                   </div>
                   <label className="flex items-center gap-1 text-xs text-muted-foreground">

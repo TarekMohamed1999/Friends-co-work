@@ -1,6 +1,6 @@
 # Technical Design: Friends Co-worker — Sprint 2: Tender agents
 
-Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54); **sections 1 to 15 consolidated to the as-built state, updated after M-72 (Nov 18, 2026)**. Where the approved plan and the build differ, the text now says what is built; the dated history stays in section 16.
+Nov 17, 2026 · Tarek Mohamed · Status: approved (M-54); **sections 1 to 15 consolidated to the as-built state, updated after M-73 (Nov 18, 2026)**. Where the approved plan and the build differ, the text now says what is built; the dated history stays in section 16.
 
 > Part of: [02 BRD & PRD](02-brd-prd.md) · Problem: [04 Problem Definition, Sprint 2](04-problem-definition-sprint-2.md) · Platform: [03 Technical Design, Sprint 1](03-technical-design-sprint-1.md) · Agent specs: [agents/](agents/)
 
@@ -198,7 +198,7 @@ sequenceDiagram
     U->>T: answer, run replays from memo
     T->>E: closest templates of the same style (examples)
     T->>L: company references for the item
-    T->>T: one model call completes the breakdown, publish partial
+    T->>T: one model call (temperature 0, BOQ unit given): analysis, then lines with unit and basis; publish partial
   end
   T->>R: model-written search words, ERP search, model judges by number
   R-->>T: suggestion (item stays empty until the engineer accepts)
@@ -269,7 +269,7 @@ Agent per [tender-boq-parser.md](agents/tender-boq-parser.md). `python -m app.ev
 T3 per its spec, also callable by T2 as a helper for the title (M-34). The pusher (T4) is **not an agent**: it is two actions on the template results screen, **Push** (one template) and **Push approved** (all approved), each behind a confirmation that lists what will be created (M-33, M-36). It uses no model and creates **no Items**: a breakdown item with no ERP match blocks the push until the engineer enters an existing item code (M-38). A push creates the template with its breakdown at rate 0 (`create_work_item_template`, M-28/M-29), or a name-only template (`create_work_item_template_draft`) for a line with no breakdown, each as its own proposal executed after the confirmation. **Add all to Tender** is a separate confirmed action making one `add_boq_lines` call (M-36). Allowlisted write methods: `create_work_item_template_draft`, `create_work_item_template`, `add_boq_lines` (all names pass the deny pattern in `erp/policy.py`). `create_resource_item` is not used (M-38).
 
 ### C29 T2 breakdown engineer and T5 pricing
-**T2** (`breakdown_engineer.py`, `breakdown.py`): match by code from the shortlist (C26); titles first (T3's `titles_for`); then per item with no template, the style question, the closest templates of that style as examples, the librarian's references, one model call (`_suggest_one`), a partial publish; then item retrieval (C32) and the consistency review (C32). Prompt version `t2-6`. **T5** (`pricing_agent.py`, `pricing.py`, `services/price_reader.py`): purchase history, exchange rates and Approved contract prices through the price reader (D26), the age limit applies to contracts too (M-59), currency and unit conversion in code, **earlier Tenders' labour, equipment and subcontract rates (`_tender_rates`: `Tender` with the child tables `Tender Labor/Equipment/Subcontract Item`, source "Tender rate", flag "rate from an earlier Tender")**, price-list rows from the librarian (flag "price list", still counted when older than the limit with its own flag), the final rate recomputed on the server on every edit (`after_edit_run`); T5 writes nothing until the ERP method for Tender rates exists.
+**T2** (`breakdown_engineer.py`, `breakdown.py`): match by code from the shortlist (C26); titles first (T3's `titles_for`); then per item with no template, the style question, the closest templates of that style as examples, the librarian's references, one model call (`_suggest_one`, temperature 0 through `ctx.run_json(..., temperature=0)`, given the BOQ unit), a partial publish; then item retrieval (C32) and the consistency review (C32). Prompt version `t2-8` (M-73, M-74): the answer is `LineSuggestion{row, analysis{trade, main_element, specification, unit, scope, method[]}, lines[{table, item_name, qty_per_unit, unit, basis}]}`, the analysis fields first so the model reasons before it lists; `unit` and `basis` are kept on `BreakdownLine` (both optional strings, empty for copied or added lines) and shown under the line in the editor; the analysis is not stored. `t2-8` passes the suggested unit to the retrieval judge (`Want.unit`) and each line's unit and basis to the consistency reviewer, whose `Fix` gained an optional `basis` written onto the line with an accepted quantity change. **T5** (`pricing_agent.py`, `pricing.py`, `services/price_reader.py`): purchase history, exchange rates and Approved contract prices through the price reader (D26), the age limit applies to contracts too (M-59), currency and unit conversion in code, **earlier Tenders' labour, equipment and subcontract rates (`_tender_rates`: `Tender` with the child tables `Tender Labor/Equipment/Subcontract Item`, source "Tender rate", flag "rate from an earlier Tender")**, price-list rows from the librarian (flag "price list", still counted when older than the limit with its own flag), the final rate recomputed on the server on every edit (`after_edit_run`); T5 writes nothing until the ERP method for Tender rates exists.
 
 ### C30 T6 orchestrator and the Tender chat
 The pipeline is C25. **The chat** (`chat.py`, `api/chat.py`, M-64, M-65) is the department's orchestrator row `tender.orchestrator` with the tools `list_agents`, `start_agent` (checks department, enabled, the user's grant and required inputs, then creates the user's own run), `recent_runs`, `run_report` (status, summary and integer counts only, the user's own runs only) and `find_tenders` (name, project, status, version, last-changed; never amounts). It has no ERP write method; the API gathers the runnable agents and recent runs for the prompt; an empty answer is refused by the output format and retried once. Admin must enable it with a model; otherwise the tab says it is not switched on.
@@ -345,7 +345,7 @@ Existing logs, usage, audit and health apply. Added: audit events `question_aske
 | Edit before approve (AGT-08) | Package edit makes a version; proposal patch limited to declared fields and re-validated | Unit |
 | Child runs and orchestrator (ORC-01) | Own cost, audit, proposals; no ERP access by the orchestrator; user without a grant gets those steps left out | Unit |
 | T1 | Sample workbook parses to the hub's line list; numbers equal cells (property test); unit without UOM asks; scan path with a fake vision model | Unit and golden set |
-| T2 | Match never outside the shortlist; unit disagreement flagged; library read failure | Unit and golden set |
+| T2 | Match never outside the shortlist; unit disagreement flagged; library read failure; the suggestion call gets the BOQ unit and temperature 0, and unit and basis reach the breakdown line (M-73); the judge prompt carries the suggested unit, the consistency prompt each line's unit and basis, and a quantity fix its new basis (M-74) | Unit and golden set |
 | T3 | Hard checks (numbers, length, no new words) block approval | Unit |
 | T4 | Zero ERP writes before approval; idempotent rerun; no stock item created | Unit with respx |
 | T5 | Rate equals the cited document; no model-produced price; flags | Unit |
@@ -401,6 +401,7 @@ Deploy on the dev VM with `cw.sh restart`; migrations 0003 to 0005 are forward-o
 | **Embeddings and zero retention** | Verified on the dev connection (S21); production host and its provider choice still to confirm |
 | pgvector in production | Compose updated; the Docker package itself is untested (Q1) |
 | Poor Arabic retrieval | Unmeasured; bilingual queries and the judge step reduce it; scans are not indexed |
+| **Breakdown quantities are the model's own (M-73)** | Each line now shows its basis so the engineer can check it; norms per trade, a code validator and breakdown scoring on the golden set are the planned next step |
 | Most breakdown items still need an item code | Retrieval suggests, the engineer accepts; an item synonym list is an option after the golden set |
 
 ## 14. Work breakdown (days 2–5)
@@ -617,3 +618,18 @@ As planned, with what actually happened (the estimates were not validated and we
 - **Scans in the Inventory:** uses the indexer's own model; a text-only model gives the plain reason "choose a model that can read images". Scan accuracy for Arabic documents is unmeasured.
 - **Health:** the check appears only while T5 is on.
 - **Tests:** backend 331, frontend 94.
+
+### Built after closeout: engineer-style breakdown prompt (M-73, Nov 18, 2026)
+
+- **Prompt `t2-7`:** `SUGGEST_RULES` rewritten as a senior Egyptian tender engineer's method (understand the item, derive the resources from the method, quantify with unit and basis, check itself); the earlier loose rules, typos and duplicated language rule are gone; the M-37/M-40/M-66/M-70 rules are kept. The marker `## Breakdown rules` stays.
+- **Schema:** `LineSuggestion.analysis` (trade, main element, specification, unit, scope, method steps) comes before `lines`; `SuggestedLine` gained `unit` and `basis`. Copied into `BreakdownLine.unit` / `.basis` and shown in the breakdown editor ("Basis (unit): …").
+- **Inputs:** `suggest_prompt` now sends the BOQ unit (`SourceLine.uom`, or "not given: infer it"). **Temperature 0** for the suggestion call through a new `temperature` argument of `AgentContext.run_json`. Memoised answers from `t2-6` runs still load (unit and basis empty).
+- **Not built (step 2, needs a plan):** norms table per trade, trade classifier, code validator with one retry, breakdown scoring on the golden set.
+- **Tests:** backend 332, frontend 94.
+
+### Built after closeout: unit and basis for the judge and the reviewer (M-74, Nov 18, 2026)
+
+- **Prompt `t2-8`:** `JUDGE_RULES` uses the unit a suggestion was given in as a hint between near-identical candidates (same kind of measure, or one a store converts routinely), never as the only reason to reject; `judge_prompt` prints "Suggested unit" when known (`item_rag.Want.unit`, filled from T2's suggestion).
+- **Consistency reviewer:** `consistency_prompt` prints each line as `item x qty unit (basis: …)`; `CONSISTENCY_RULES` compares quantities in the same unit, leaves differences the basis explains, and asks for a `basis` with a changed quantity; `Fix.basis` (optional) is written onto the line by `apply_fixes` for an accepted `set_qty` or `replace_with`.
+- **Unchanged:** `QUERY_RULES`; the code checks on fixes (bounds, real lines, at most 6 changes) and on judged items (a real candidate of the right Item Group).
+- **Tests:** backend 334, frontend 94.

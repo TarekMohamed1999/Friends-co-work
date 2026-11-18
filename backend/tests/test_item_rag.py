@@ -132,3 +132,12 @@ async def test_through_the_agent_the_item_stays_empty_until_the_engineer_accepts
     assert t2["posts"].call_count == 0
     events = (await dbs.execute(select(AuditEvent).where(AuditEvent.event == "item_retrieval"))).scalars().all()
     assert len(events) == 1 and set(events[0].after) == {"items", "queries", "candidates", "suggested", "rounds"} and "PNT-1" not in json.dumps(events[0].after)
+
+
+def test_the_judge_sees_the_suggested_unit_as_a_hint():
+    from app.agents.departments.tender import breakdown as bd
+    cands = [{"name": "Portland cement 50 kg bag", "item_group": "Materials", "stock_uom": "Bag"}]
+    p = bd.judge_prompt([(1, "أسمنت بورتلاندي", "material", "خرسانة", cands, "bag")])
+    assert "Suggested unit: bag" in p and "(Materials, Bag)" in p
+    assert "Suggested unit" not in bd.judge_prompt([(1, "x", "material", "y", cands)])  # older callers without a unit still work
+    assert "Never reject the only right resource" in bd.JUDGE_RULES

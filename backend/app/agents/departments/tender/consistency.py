@@ -32,6 +32,7 @@ class Fix(BaseModel):
     from_item: int | None = None  # the sibling to copy from, for add_from and replace_with
     from_line: int | None = None
     qty: float | None = None
+    basis: str = ""  # the new basis of a changed quantity, in the line's unit (prompt t2-8)
     reason: str
 
 
@@ -120,6 +121,8 @@ def apply_fixes(group: list[dict], review: Review) -> tuple[dict[str, dict], lis
                     refuse(f, "no such line, or another part")
                     continue
                 new["qty_per_unit"] = f.qty if f.qty and QTY_MIN * old["qty_per_unit"] <= f.qty <= QTY_MAX * old["qty_per_unit"] else old["qty_per_unit"]
+                if new["qty_per_unit"] == f.qty and (f.basis or "").strip():
+                    new["basis"] = f.basis.strip()[:200]
                 note.update(table=new["table"], item_label=new.get("item_label"), **{"from": old.get("item_label"), "to": new.get("item_label")})
                 target[(f.line or 1) - 1] = new
         elif f.action == "set_qty":
@@ -129,6 +132,8 @@ def apply_fixes(group: list[dict], review: Review) -> tuple[dict[str, dict], lis
                 continue
             note.update(table=old["table"], item_label=old.get("item_label"), **{"from": old["qty_per_unit"], "to": f.qty})
             old["qty_per_unit"] = f.qty
+            if (f.basis or "").strip():
+                old["basis"] = f.basis.strip()[:200]
             old["source"] = old.get("source", "") if "made consistent" in old.get("source", "") else f"{old.get('source', '')} · quantity made consistent".strip(" ·")
         else:  # remove
             old = _line(target, f.line or 0)

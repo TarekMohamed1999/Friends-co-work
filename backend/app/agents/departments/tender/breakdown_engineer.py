@@ -76,7 +76,7 @@ class BreakdownEngineer(AgentDefinition):
     descriptions = {"en": "Matches each BOQ line to an existing Work Item Template, or proposes a template with its breakdown when there is none.",
                     "ar": "يطابق كل بند في جدول الكميات مع قالب بند عمل موجود، أو يقترح قالبًا بتفصيله عند عدم وجوده."}
     required_capabilities: list[str] = []
-    prompt_version = "t2-6"
+    prompt_version = "t2-8"
     input_fields = [
         {"key": "boq_run", "type": "text", "required": False, "label_en": "BOQ parser run (id)", "label_ar": "تشغيل قارئ جدول الكميات (المعرّف)"},
         {"key": "lines", "type": "text", "required": False, "label_en": "Or paste BOQ lines (one per line)", "label_ar": "أو الصق بنودًا (بند في كل سطر)"},
@@ -124,11 +124,13 @@ class BreakdownEngineer(AgentDefinition):
         if saved is not None:
             return saved
         instructions = bd.HEAD + "\n\n" + bd.suggest_rules(bool(style))
-        res = await ctx.run_json(instructions, bd.suggest_prompt([(1, ln.text, ln.parent_text, have, style, examples, refs or [])]), bd.Suggestions)
+        prompt = bd.suggest_prompt([(1, ln.text, ln.parent_text, have, style, examples, refs or [], ln.uom)])
+        res = await ctx.run_json(instructions, prompt, bd.Suggestions, temperature=0)
         out: list[dict] = []
         for r in res.rows:
             if r.row == 1:
-                out = [{"table": x.table, "item_name": x.item_name.strip()[:140], "qty": x.qty_per_unit} for x in r.lines if x.item_name.strip()]
+                out = [{"table": x.table, "item_name": x.item_name.strip()[:140], "qty": x.qty_per_unit, "unit": x.unit.strip()[:20], "basis": x.basis.strip()[:200]}
+                       for x in r.lines if x.item_name.strip()]
         ctx.remember(key, out)
         return out
 
@@ -159,12 +161,13 @@ class BreakdownEngineer(AgentDefinition):
         for s, mi in zip(suggestions, mapped):
             if mi.code is None:
                 key = f"{s['table']}|{normalise_text(s['item_name'])}"
-                wants.setdefault(key, item_rag.Want(key, s["item_name"], s["table"], ln.source))
+                wants.setdefault(key, item_rag.Want(key, s["item_name"], s["table"], ln.source, s.get("unit", "")))
         found = await item_rag.resolve(ctx, list(wants.values())) if wants else {}
         b = list(copied)
         for s, mi in zip(suggestions, mapped):
             rag = found.get(f"{s['table']}|{normalise_text(s['item_name'])}") if mi.code is None else None
-            b.append({"table": s["table"], "item": mi.code, "item_label": mi.name or s["item_name"], "qty_per_unit": s["qty"], "source": "model knowledge – check",
+            b.append({"table": s["table"], "item": mi.code, "item_label": mi.name or s["item_name"], "qty_per_unit": s["qty"],
+                      "unit": s.get("unit", ""), "basis": s.get("basis", ""), "source": "model knowledge – check",
                       "match": mi.how if mi.code else "", "options": (rag["options"] if rag and (rag["options"] or rag["suggestion"]) else mi.options), "suggestion": rag["suggestion"] if rag else None})
             if mi.code is None and s["table"] == "material_items":
                 gaps.add(s["item_name"])

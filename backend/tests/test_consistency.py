@@ -11,7 +11,7 @@ from app.agents.departments.tender import breakdown as bd
 from app.agents.departments.tender import consistency as cs
 from app.models import AuditEvent
 from app.services import runs
-from tests.test_breakdown_engineer import fake_model, run_to_end, style_model, t2  # noqa: F401  (t2 is a fixture)
+from tests.test_breakdown_engineer import fake_model, run_to_end, style_model, suggestion_rows, t2  # noqa: F401  (t2 is a fixture)
 from tests.test_pause_resume import LLM
 from tests.test_runs import completion
 
@@ -86,7 +86,7 @@ async def test_through_t2_the_second_item_gets_what_its_sibling_has_the_original
             calls["suggest"] += 1
             first = calls["suggest"] == 1
             lines = [{"table": "material_items", "item_name": "Plastic paint", "qty_per_unit": 1}] + ([{"table": "equipment_items", "item_name": "Scaffolding", "qty_per_unit": 0.1}] if first else [])
-            return completion({"content": json.dumps({"rows": [{"row": r, "lines": lines} for r in rows]})})
+            return completion({"content": json.dumps(suggestion_rows(rows, lines))})
         if "## Consistency of similar items" in text:
             calls["review"] += 1
             fixes = [{"action": "add_from", "item": 2, "from_item": 1, "from_line": 2, "reason": "الأخ الأول يستخدم سقالات"}]
@@ -142,3 +142,14 @@ async def test_a_replay_after_a_question_does_not_review_again(client, dbs, t2):
         t2["jobs"].clear()
         await runs.resume(uuid.UUID(rid), tok)
     assert (await client.get(f"/api/v1/runs/{rid}")).json()["status"] == "completed" and n["review"] == 1
+
+
+def test_the_reviewer_sees_unit_and_basis_and_a_changed_quantity_gets_its_new_basis():
+    a = it("1", [line("material_items", "Cement", 7, "CEM-1") | {"unit": "bag", "basis": "350 kg/m3 / 50 kg"}])
+    b = it("2", [line("material_items", "Cement", 6, "CEM-1") | {"unit": "bag", "basis": "300 kg/m3 / 50 kg"}])
+    p = bd.consistency_prompt([(a["source_text"], a["uom"], "self", a["breakdown"]), (b["source_text"], b["uom"], "self", b["breakdown"])])
+    assert "Cement x 7 bag (basis: 350 kg/m3 / 50 kg)" in p and "convert before you judge" in bd.CONSISTENCY_RULES
+    fix = cs.Fix(action="set_qty", item=2, line=1, qty=7, basis="350 kg/m3 / 50 kg = 7 bags", reason="same mix")
+    changed, _ = cs.apply_fixes([a, b], cs.Review(consistent=False, fixes=[fix]))
+    assert changed["2"]["breakdown"][0]["basis"] == "350 kg/m3 / 50 kg = 7 bags"
+    assert b["breakdown"][0]["basis"] == "300 kg/m3 / 50 kg"  # the original is kept for Undo

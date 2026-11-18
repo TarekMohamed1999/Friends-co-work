@@ -45,6 +45,8 @@ class BreakdownLine(BaseModel):
     source: str = "model"  # model | added
     match: str = ""  # how the item was found: code | exact | close (check it) | "" (copied from a template or added by hand)
     options: list[dict] = []  # nearest existing items when none matched, for the engineer to pick; never chosen automatically
+    unit: str = ""  # the unit the model gave the quantity in (prompt t2-7); a hint for the engineer, the ERP item's own unit still rules
+    basis: str = ""  # why the quantity is what it is: norm, arithmetic, waste (prompt t2-7)
     suggestion: dict | None = None  # the retrieved real item the agent judged to be the same resource {item, item_label, reason}: shown pre-selected, the engineer accepts it (M-63)
 
 
