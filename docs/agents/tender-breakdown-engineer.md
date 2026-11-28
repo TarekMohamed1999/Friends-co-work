@@ -122,3 +122,6 @@ Q21 model; Q24 reuse of the hub's matcher; **M-73 step 2 (not built):** a norms 
 ### Items per part (M-61)
 
 The ERP accepts, per part of a breakdown: materials = stock items; labour = Item Group `Labor`; subcontract = `Subcontractors Items`; equipment = `Equipment`. The agent maps each item name only among Items that fit its part (no fitting match means flagged, M-38), the engineer's picker offers only those, and Push checks them before the ERP is called.
+
+### Learning events (M-77, M-85; Part A)
+What the engineer does with T2's output is recorded as learning events (edit diffs, approvals, rejections, the ERP item chosen for a suggested name, the style answer, the approved push) for later reuse and mining. Recording is write-only, changes nothing T2 does, and holds no prices. Design: doc 05 C35.

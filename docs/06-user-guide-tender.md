@@ -45,6 +45,8 @@ The other cards in the Tender tab run a single step: **BOQ parser**, **BOQ break
 
 On any agent page you can type a correction in the chat ("line 5 is a wall, not a slab"); the agent redoes its answer and keeps the earlier version in the version list. Inline edits on the review screen work without the chat.
 
+The platform quietly remembers your corrections, approvals and the ERP items you pick, so that later versions of the agents can suggest better and cheaper answers. Today this only records; nothing changes in what you see, and nothing is used without your approval.
+
 ## What the agents never do
 
 They never write to the ERP on their own, never create Items, never show purchase or contract prices, and never guess a quantity: a value they cannot find is reported as not found. Every figure comes from your file or the ERP.
