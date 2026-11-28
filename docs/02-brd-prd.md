@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 18, 2026 · Tarek Mohamed · Version 1.25 (draft for approval)
+Nov 18, 2026 · Tarek Mohamed · Version 1.26 (draft for approval)
 
+> **Changes in 1.26 (M-81, M-82, 2026-11-28):** Tarek answered Q26..Q29. **Q29:** no free model; matching by meaning uses a **cheap paid model with zero retention** (M-51 stands), starting with `nvidia/nemotron-3.5-lightning`, compared on the golden set with `deepseek-v4-flash-0731` and `nemotron-3-nano-30b-a3b` (FR-BKD-01). **Q26:** QTO tolerance is a run setting that can also be set per trade (FR-QTO-04). **Q27:** the per-stage verifiers, the ±15% rate benchmark, RateObservations and the per-line audit record are **confirmed** (§8.20). **Q28:** the QTO drawing order is **confirmed** (FR-QTO-05).
+>
 > **Changes in 1.25 (M-75..M-80, 2026-11-28):** scope for the next work after Sprint 2, docs only (no code changed). (1) **Approval gates stay as built** (breakdown Push, pricing view); pricing writes nothing until the ERP method exists; no formal stage-5 package or Tender write for now (§8.17). (2) **No auto-pass:** every item goes to the engineer; confidence only orders the review and shows warnings (FR-GAT-02). (3) **Mining and continuous learning that also saves tokens** (new §8.18, FR-LRN-01..09): engineer edits, approvals, rejections and chosen ERP items are recorded; confirmed mappings and style answers are reused before the model is called; caching; only the closest rules and examples are sent; a token and cost report per item; learned rules are versioned, engineer-approved and reversible; no model retraining. (4) **Breakdown agent optimisation, approved by Tarek** (new §8.19, FR-BKD-01..10): free OpenRouter model for meaning-matching only, the strong model (DeepSeek, as today) for generation; items run in parallel with small context; near-duplicate lines are grouped; about four model tools; a verifier only after generation. (5) **Per-stage verifiers and a +/-15% rate benchmark** with a per-line audit record (new §8.20, FR-VER-01..04) are **proposals** (Q27). (6) **QTO stage between Intake and Breakdown** (new §8.21, FR-QTO-01..07): tolerance is a **per-run setting, default 0%**; **built after the learning work**; DWG/DXF and vector PDF first, scans last (order proposed, Q28); per trade or global still open (Q26). New open questions Q26..Q28.
 >
 > **Changes in 1.24 (M-74):** the unit and basis that T2 now gives each line are used downstream (prompt `t2-8`): the **item retrieval judge** (FR-AGT-14) sees the unit a suggestion was given in as a hint between near-identical ERP items, and the **consistency reviewer** (FR-AGT-16) sees each line's unit and basis, compares quantities in the same unit, leaves differences the basis explains and writes the new basis when it changes a quantity.
@@ -447,7 +449,7 @@ Extends agentic item retrieval (FR-AGT-14) and the self-implementation/subcontra
 Approved by Tarek on 2026-11-28 (M-78). Changes how T2 is run internally; the engineer-facing results and gates stay as in FR-AGT-14..17.
 | ID | Requirement | Priority | Release | BR |
 | --- | --- | --- | --- | --- |
-| FR-BKD-01 | **Two model roles.** A **free OpenRouter model** is used only for matching by meaning (different names for the same material or subcontract); **generation uses the strong model**, the DeepSeek model the app already uses. The free model is allowed here only for matching on non-confidential names (an exception to M-51 limited to that step: see Q29); prices and quantities are never sent to it. | Must | Next | BR-06, BR-07 |
+| FR-BKD-01 | **Two model roles.** A **cheap paid model with zero retention** (M-51 stands: no free models, Q29) is used only for matching by meaning (different names for the same material or subcontract); start with `nvidia/nemotron-3.5-lightning`, compared on the golden set with `deepseek-v4-flash-0731` and `nemotron-3-nano-30b-a3b`. **Generation uses the strong model**, the DeepSeek model the app already uses. Prices and quantities are never sent to the matching model. | Must | Next | BR-06, BR-07 |
 | FR-BKD-02 | **Items run in parallel**, each with a small context, instead of one item after another with a long shared context; live progress (FR-AGT-15) stays per item. | Must | Next | BR-09, BR-07 |
 | FR-BKD-03 | **Near-duplicate BOQ lines are grouped**; a group is broken down once and the quantities are fanned out to its lines. A **difference check** finds lines in a group that need slightly different materials and breaks them out. Replaces the after-the-fact grouping of FR-AGT-16 where grouping already happened. | Must | Next | BR-07, BR-13 |
 | FR-BKD-04 | **Verifier only after generation.** A breakdown that comes from a matched template is already engineer-approved and is not verified again. | Must | Next | BR-07 |
@@ -458,13 +460,13 @@ Approved by Tarek on 2026-11-28 (M-78). Changes how T2 is run internally; the en
 | FR-BKD-09 | **Learn only from approved items** (FR-LRN-07). | Must | Next | BR-15 |
 | FR-BKD-10 | **Golden-set measurement** before and after: match accuracy, edit distance to the approved breakdown, tokens and cost per item, time per BOQ. The change ships only if quality is not lower. | Must | Next | BR-08 |
 
-#### 8.20 Per-stage verifiers and rate benchmark (VER) — proposals, not yet confirmed (Q27)
+#### 8.20 Per-stage verifiers and rate benchmark (VER) — confirmed by Tarek (Q27, M-82)
 | ID | Requirement | Priority | Release | BR |
 | --- | --- | --- | --- | --- |
-| FR-VER-01 | **Proposed:** each stage has a **code verifier** first (schema, units, totals, items exist and fit their part); an **LLM specification reviewer** may follow later. | Should | To confirm | BR-08 |
-| FR-VER-02 | **Proposed:** a **+/-15% unit-rate benchmark** compares each priced line's rate with history and flags it outside the band. | Should | To confirm | BR-08 |
-| FR-VER-03 | **Proposed:** history comes from **normalised RateObservations**, built by **incremental ingestion** of Purchase and Tender history (only new documents each time). Observations are server-side only (FR-PRC-08). | Should | To confirm | BR-08 |
-| FR-VER-04 | **Proposed:** a **per-line audit record**: rate source and date, template version, match score, agent version. | Should | To confirm | BR-12 |
+| FR-VER-01 | each stage has a **code verifier** first (schema, units, totals, items exist and fit their part); an **LLM specification reviewer** may follow later. | Should | Next | BR-08 |
+| FR-VER-02 | a **+/-15% unit-rate benchmark** compares each priced line's rate with history and flags it outside the band. | Should | Next | BR-08 |
+| FR-VER-03 | history comes from **normalised RateObservations**, built by **incremental ingestion** of Purchase and Tender history (only new documents each time). Observations are server-side only (FR-PRC-08). | Should | Next | BR-08 |
+| FR-VER-04 | a **per-line audit record**: rate source and date, template version, match score, agent version. | Should | Next | BR-12 |
 
 #### 8.21 Quantity take-off from drawings (QTO)
 A new stage **between Intake and Breakdown** (M-79, M-80). Built **after** the learning work (§8.18).
@@ -473,8 +475,8 @@ A new stage **between Intake and Breakdown** (M-79, M-80). Built **after** the l
 | FR-QTO-01 | Drawings (**DWG/DXF, vector PDF, scans**) are converted into **one common drawing model** (layers, entities, text, scale), so later steps do not depend on the file format. | Should | After learning | BR-11, BR-13 |
 | FR-QTO-02 | **Measurements are made in code** from the drawing model (lengths, areas, counts); a model may only help to read legends and labels, never to produce a number. | Should | After learning | BR-08 |
 | FR-QTO-03 | Measured quantities are **reconciled against the BOQ** line by line; a difference beyond the tolerance is flagged for the engineer. | Should | After learning | BR-08 |
-| FR-QTO-04 | The **tolerance is a per-run setting, default 0%** (M-79), chosen by the engineer when the run starts. Whether it can also differ per trade or only globally is open (Q26). | Should | After learning | BR-09 |
-| FR-QTO-05 | **Drawing order proposed:** DWG/DXF and vector PDF first, scans last (Q28). | Should | After learning | BR-13 |
+| FR-QTO-04 | The **tolerance is a per-run setting, default 0%** (M-79), chosen by the engineer when the run starts. It can also be set per trade (Q26, M-82). | Should | After learning | BR-09 |
+| FR-QTO-05 | **Drawing order (confirmed, Q28):** DWG/DXF and vector PDF first, scans last (Q28). | Should | After learning | BR-13 |
 | FR-QTO-06 | The engineer approves every reconciled quantity (FR-GAT-02); nothing is written to the Tender from the QTO without approval. | Should | After learning | BR-02 |
 | FR-QTO-07 | Each measurement keeps its evidence (file, layer or page, region) like other extracted values (FR-AGT-03). | Should | After learning | BR-08 |
 
@@ -678,7 +680,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Sprint 1 (≤ 1 week) | Platform skeleton and governance | AUTH, SHELL, DEPT, USR, AGT-01..07, ORC-02..03, APR-01..05, MDL-01..06, USE-01..04, AUD-01..05, SET, MON, DEP, AGT-09, AGT-10 | Sprint 1 Definition of Done (doc 01) |
 | Sprint 2 (≤ 1 week) | **Status: built through M-74, not yet run live (golden-set report, real pricing reader account and browser check pending).** Tender agents T1–T6 live in the Tender tab (all six, Q16; T4 became Push, M-33), plus AGT-14..17, INV-01..06, PRC-07 and the chat | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
 | Next (after Sprint 2, sprint to be set) | Gates, learning and a faster breakdown agent | GAT-01..02, LRN-01..09, BKD-01..10 | Golden set: breakdown quality not lower than today; tokens and cost per item measured and lower; every item still approved by an engineer |
-| After learning | Quantity take-off | QTO-01..07 (VER-01..04 if confirmed) | Measured quantities reconcile to the BOQ within the per-run tolerance on sample drawings, DWG/DXF and vector PDF first |
+| After learning | Quantity take-off | QTO-01..07 (VER-01..04 are in the Next row's scope when built) | Measured quantities reconcile to the BOQ within the per-run tolerance on sample drawings, DWG/DXF and vector PDF first |
 | Sprint 3 (≤ 1 week) | Agents learn: preferences per user and lessons approved by the admin (Q11) | MEM-01..11 (scope to confirm, Q12, Q13), USR-08 | Lessons improve a Tender agent on the golden set without breaking it; admin approval enforced |
 | Sprint 4 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
 | First production install | Running on the production server | DEP-02 on the production host, TLS, backups | US-14 passed; pen-test checklist |
@@ -757,10 +759,10 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Q23 | Does the run cost cap (default $0.50) apply to the whole thread of a run, including revisions after chat, or to each turn? Proposed default: to each turn; monthly budgets still apply to everything. **Answered (M-16): each turn; monthly budgets still apply to everything.** | Tarek | Answered |
 | Q24 | Reuse the contracting-hub parser, template matching and title rules as the base for T1–T3 (port with tests), instead of writing them again? Proposed: yes. | Tarek | Sprint 2 day 2 |
 | Q25 | What cost per BOQ line and per BOQ is acceptable? To set after the first full run. | Tarek | After the first full run |
-| Q26 | Is the QTO tolerance set **per trade** as well as per run, or only per run? (Per run, default 0%, is decided: M-79.) | Tarek | Before the QTO design |
-| Q27 | Confirm the per-stage verifiers, the +/-15% rate benchmark, RateObservations and the per-line audit record (§8.20). Proposals only. | Tarek | Before the learning design is final |
-| Q28 | Confirm the drawing order for QTO: DWG/DXF and vector PDF first, scans last. Proposal only. | Tarek | Before the QTO design |
-| Q29 | The free OpenRouter model for meaning-matching (FR-BKD-01) conflicts with M-51 (no free models). Confirm the exception is limited to matching on non-confidential names, or pick a paid cheap model. | Tarek | Before the breakdown optimisation is built |
+| Q26 | Is the QTO tolerance set **per trade** as well as per run, or only per run? (Per run, default 0%, is decided: M-79.) **Answered (M-82): both. The tolerance is a run setting and can also be set per trade.** | Tarek | Answered |
+| Q27 | Confirm the per-stage verifiers, the +/-15% rate benchmark, RateObservations and the per-line audit record (§8.20). Proposals only. **Answered (M-82): yes, confirmed.** | Tarek | Answered |
+| Q28 | Confirm the drawing order for QTO: DWG/DXF and vector PDF first, scans last. Proposal only. **Answered (M-82): okay, confirmed.** | Tarek | Answered |
+| Q29 | The free OpenRouter model for meaning-matching (FR-BKD-01) conflicts with M-51 (no free models). Confirm the exception is limited to matching on non-confidential names, or pick a paid cheap model. **Answered (M-81): no free model; a cheap paid zero-retention model.** | Tarek | Answered |
 
 ### 18. Traceability matrix
 
