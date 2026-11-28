@@ -19,7 +19,7 @@ from app.core.redis import redis
 from app.core.security import encrypt
 from app.erp.errors import ErpError
 from app.models import Agent, Department, Feedback, LlmCall, Run, RunFile, RunMessage, RunQuestion, ToolCall, User
-from app.services import audit, intake, run_events, runs, versions
+from app.services import audit, intake, learning, run_events, runs, versions
 
 router = APIRouter(prefix="/api/v1")
 MAX_TEXT = 4000
@@ -307,8 +307,10 @@ async def edit_output(run_id: str, body: OutputBody, user: User = Depends(curren
         clean = await defn.after_edit_run(db, run, defn.output_schema.model_validate(body.output).model_dump())
     except ValidationError:
         raise err(422, "ValidationError", "The edited result does not match the agent's format") from None
+    before = run.output
     version = await versions.edit(db, run, clean)
     audit.record(db, "output_version", user.id, "run", run.id, after={"version": version, "reason": "edit"})
+    await learning.record_output_edit(db, run, user.id, before, clean)  # M-77: the engineer's edit as a diff, approvals, chosen ERP items (write-only)
     await db.commit()
     await run_events.publish(run.id, "output.version")
     return {"version": version}
@@ -331,6 +333,11 @@ async def approve_package(run_id: str, request: Request, user: User = Depends(cu
 async def _learn_from_push(request: Request, db: AsyncSession, user: User, run_id: str) -> None:
     """After approved templates were created in the ERP, store them in the Inventory as precedents (M-70). Never breaks the push."""
     from app.services import inventory as inv
+    try:
+        await learning.record_pushed(db, user, uuid.UUID(run_id))  # M-77: the approved, executed templates with their final breakdown
+        await db.commit()
+    except Exception:  # noqa: BLE001 - recording is a convenience
+        await db.rollback()
     try:
         queued = await inv.record_precedents(db, user, uuid.UUID(run_id))
         await db.commit()
