@@ -764,7 +764,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Q26 | Is the QTO tolerance set **per trade** as well as per run, or only per run? (Per run, default 0%, is decided: M-79.) **Answered (M-82): both. The tolerance is a run setting and can also be set per trade.** | Tarek | Answered |
 | Q27 | Confirm the per-stage verifiers, the +/-15% rate benchmark, RateObservations and the per-line audit record (§8.20). Proposals only. **Answered (M-82): yes, confirmed.** | Tarek | Answered |
 | Q28 | Confirm the drawing order for QTO: DWG/DXF and vector PDF first, scans last. Proposal only. **Answered (M-82): okay, confirmed.** | Tarek | Answered |
-| Q29 | The free OpenRouter model for meaning-matching (FR-BKD-01) conflicts with M-51 (no free models). Confirm the exception is limited to matching on non-confidential names, or pick a paid cheap model. **Answered (M-81): no free model; a cheap paid zero-retention model.** | Tarek | Answered |
+| Q29 | The free OpenRouter model for meaning-matching (FR-BKD-01) conflicts with M-51 (no free models). Confirm the exception is limited to matching on non-confidential names, or pick a paid cheap model. **Answered (M-81, M-83): no free model; matching and generation both use DeepSeek (`deepseek-v4-flash-0731` for matching).** | Tarek | Answered |
 
 ### 18. Traceability matrix
 
