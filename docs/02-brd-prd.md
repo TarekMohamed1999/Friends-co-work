@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 18, 2026 · Tarek Mohamed · Version 1.24 (draft for approval)
+Nov 18, 2026 · Tarek Mohamed · Version 1.25 (draft for approval)
 
+> **Changes in 1.25 (M-75..M-80, 2026-11-28):** scope for the next work after Sprint 2, docs only (no code changed). (1) **Approval gates stay as built** (breakdown Push, pricing view); pricing writes nothing until the ERP method exists; no formal stage-5 package or Tender write for now (§8.17). (2) **No auto-pass:** every item goes to the engineer; confidence only orders the review and shows warnings (FR-GAT-02). (3) **Mining and continuous learning that also saves tokens** (new §8.18, FR-LRN-01..09): engineer edits, approvals, rejections and chosen ERP items are recorded; confirmed mappings and style answers are reused before the model is called; caching; only the closest rules and examples are sent; a token and cost report per item; learned rules are versioned, engineer-approved and reversible; no model retraining. (4) **Breakdown agent optimisation, approved by Tarek** (new §8.19, FR-BKD-01..10): free OpenRouter model for meaning-matching only, the strong model (DeepSeek, as today) for generation; items run in parallel with small context; near-duplicate lines are grouped; about four model tools; a verifier only after generation. (5) **Per-stage verifiers and a +/-15% rate benchmark** with a per-line audit record (new §8.20, FR-VER-01..04) are **proposals** (Q27). (6) **QTO stage between Intake and Breakdown** (new §8.21, FR-QTO-01..07): tolerance is a **per-run setting, default 0%**; **built after the learning work**; DWG/DXF and vector PDF first, scans last (order proposed, Q28); per trade or global still open (Q26). New open questions Q26..Q28.
+>
 > **Changes in 1.24 (M-74):** the unit and basis that T2 now gives each line are used downstream (prompt `t2-8`): the **item retrieval judge** (FR-AGT-14) sees the unit a suggestion was given in as a hint between near-identical ERP items, and the **consistency reviewer** (FR-AGT-16) sees each line's unit and basis, compares quantities in the same unit, leaves differences the basis explains and writes the new basis when it changes a quantity.
 >
 > **Changes in 1.23 (M-73):** T2 breaks a BOQ item down **the way a senior Egyptian tender engineer does** (new **FR-AGT-17**, prompt `t2-7`): it first writes its reading of the item (trade, main element, specification, unit, scope, method of execution), then derives the resources from the method, and gives every suggested line its **own unit and the basis of its quantity** (norm, arithmetic, waste), which the engineer sees under the line. The BOQ unit is now given to the model, and the breakdown call runs at temperature 0 so the same item gets the same answer. Norm tables per trade, a code validator of quantities and breakdown scoring on the golden set are the next step (open, not in this version).
@@ -421,6 +423,61 @@ flowchart LR
 | FR-PRC-09 | T5 reads purchase and contract prices with a dedicated, read-only **platform service account** held on the server, never the user's session; the use is audited (run, agent, item count, never the prices). Exception to principle 3. **M-58.** | Must | S2 | BR-03, BR-12 |
 | FR-PRC-10 | **Labour, equipment and subcontract prices.** For these parts T5 reads the rate of the same Item on earlier Tenders' own resource rows (newest first, within the age limit, converted at the engineer-confirmed rate). The user sees only the final rate, basis, count and the flag "rate from an earlier Tender" (FR-PRC-08). Price lists (FR-PRC-05) and Approved contracts (FR-PRC-07) remain sources. **M-72.** | Must | S2 | BR-01 |
 
+#### 8.17 Tender approval gates and review (GAT)
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-GAT-01 | The Tender flow keeps the gates as built: the **breakdown** gate (per-line approval, then Push to the ERP as templates) and the **pricing view** gate. **Pricing writes nothing to the ERP** until the ERP method for Tender rates exists (doc `erp/01`). There is **no formal stage-5 package or Tender write** for now; Add all to Tender stays an engineer action on ticked lines (M-52). | Must | S2 (as built) | BR-02 |
+| FR-GAT-02 | **No auto-pass.** Every item goes to the engineer for approval, however high its confidence. Confidence and flags only **order** the review (flagged and low-confidence first) and show warnings; "select all without flags" (M-52) ticks lines for the engineer, it never approves without them. | Must | Next | BR-02, BR-08 |
+
+#### 8.18 Mining and continuous learning with token savings (LRN)
+Extends agentic item retrieval (FR-AGT-14) and the self-implementation/subcontract style question (FR-AGT-15). It is **not** model training and not agent memory (§8.15): it is a store of engineer-confirmed facts the code consults before it calls a model.
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-LRN-01 | Record, per item and per run: the engineer's **edits as diffs** against the proposal, **approvals**, **rejections**, the **ERP item chosen** for each search, and the **style answer** (self or subcontract). | Must | Next | BR-08, BR-07 |
+| FR-LRN-02 | **Reuse before the model:** an engineer-confirmed item mapping or style answer for the same (or normalised-equal) text is offered first and the model is not called for that step. | Must | Next | BR-07 |
+| FR-LRN-03 | **Cache** repeated model calls for identical input (same prompt version, model and normalised input); the cache key includes the prompt version so a changed prompt never serves old answers. | Must | Next | BR-07 |
+| FR-LRN-04 | **Send only the closest rules and examples** to the model (ranked, capped by a token budget), not the whole rule book or all precedents. | Must | Next | BR-07 |
+| FR-LRN-05 | A **token and cost report per item** (and per run) shows tokens in/out, cached tokens, calls avoided by reuse and cost, so savings are measured, not assumed. | Must | Next | BR-07 |
+| FR-LRN-06 | **A reused suggestion still needs the engineer's approval** (FR-GAT-02); reuse changes who writes the suggestion, never who decides. | Must | Next | BR-02 |
+| FR-LRN-07 | **Learned rules are versioned and engineer-approved** before they are used; every use records the rule version; an approved rule can be **rolled back** to an earlier version. Learning only from approved items. | Must | Next | BR-08, BR-15 |
+| FR-LRN-08 | Mining runs over recorded edits and approvals to **propose** rules and synonym mappings (for example "plaster includes mesh", "this subcontract name = that ERP item"); proposals wait for approval and never apply themselves. | Should | Next | BR-15 |
+| FR-LRN-09 | **No model retraining or fine-tuning.** Improvement comes only from stored rules, mappings, examples and caching. Learning respects zero retention (BR-03) and the confidentiality of prices (FR-PRC-08). | Must | Next | BR-03 |
+
+#### 8.19 Breakdown agent optimisation (BKD)
+Approved by Tarek on 2026-11-28 (M-78). Changes how T2 is run internally; the engineer-facing results and gates stay as in FR-AGT-14..17.
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-BKD-01 | **Two model roles.** A **free OpenRouter model** is used only for matching by meaning (different names for the same material or subcontract); **generation uses the strong model**, the DeepSeek model the app already uses. The free model is allowed here only for matching on non-confidential names (an exception to M-51 limited to that step: see Q29); prices and quantities are never sent to it. | Must | Next | BR-06, BR-07 |
+| FR-BKD-02 | **Items run in parallel**, each with a small context, instead of one item after another with a long shared context; live progress (FR-AGT-15) stays per item. | Must | Next | BR-09, BR-07 |
+| FR-BKD-03 | **Near-duplicate BOQ lines are grouped**; a group is broken down once and the quantities are fanned out to its lines. A **difference check** finds lines in a group that need slightly different materials and breaks them out. Replaces the after-the-fact grouping of FR-AGT-16 where grouping already happened. | Must | Next | BR-07, BR-13 |
+| FR-BKD-04 | **Verifier only after generation.** A breakdown that comes from a matched template is already engineer-approved and is not verified again. | Must | Next | BR-07 |
+| FR-BKD-05 | The model gets **about four tools** (candidates, final list set in the design: search item, search templates/examples, search rules, unit conversion). **Engineer and system actions (edit, approve, upsert template) are hidden from the model.** Each tool returns the **ranked top 3 with scores**. | Must | Next | BR-02 |
+| FR-BKD-06 | **Code does all the math** (quantities, totals, unit conversions, waste); the model supplies norms and basis only. | Must | Next | BR-08 |
+| FR-BKD-07 | **Per-item context** = the item, its specification lines, the 2-3 closest approved examples and a few trade rules, placed behind a **stable cached prefix**; output is **structured**. | Must | Next | BR-07 |
+| FR-BKD-08 | **Repeated items are cached** (FR-LRN-03). | Must | Next | BR-07 |
+| FR-BKD-09 | **Learn only from approved items** (FR-LRN-07). | Must | Next | BR-15 |
+| FR-BKD-10 | **Golden-set measurement** before and after: match accuracy, edit distance to the approved breakdown, tokens and cost per item, time per BOQ. The change ships only if quality is not lower. | Must | Next | BR-08 |
+
+#### 8.20 Per-stage verifiers and rate benchmark (VER) — proposals, not yet confirmed (Q27)
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-VER-01 | **Proposed:** each stage has a **code verifier** first (schema, units, totals, items exist and fit their part); an **LLM specification reviewer** may follow later. | Should | To confirm | BR-08 |
+| FR-VER-02 | **Proposed:** a **+/-15% unit-rate benchmark** compares each priced line's rate with history and flags it outside the band. | Should | To confirm | BR-08 |
+| FR-VER-03 | **Proposed:** history comes from **normalised RateObservations**, built by **incremental ingestion** of Purchase and Tender history (only new documents each time). Observations are server-side only (FR-PRC-08). | Should | To confirm | BR-08 |
+| FR-VER-04 | **Proposed:** a **per-line audit record**: rate source and date, template version, match score, agent version. | Should | To confirm | BR-12 |
+
+#### 8.21 Quantity take-off from drawings (QTO)
+A new stage **between Intake and Breakdown** (M-79, M-80). Built **after** the learning work (§8.18).
+| ID | Requirement | Priority | Release | BR |
+| --- | --- | --- | --- | --- |
+| FR-QTO-01 | Drawings (**DWG/DXF, vector PDF, scans**) are converted into **one common drawing model** (layers, entities, text, scale), so later steps do not depend on the file format. | Should | After learning | BR-11, BR-13 |
+| FR-QTO-02 | **Measurements are made in code** from the drawing model (lengths, areas, counts); a model may only help to read legends and labels, never to produce a number. | Should | After learning | BR-08 |
+| FR-QTO-03 | Measured quantities are **reconciled against the BOQ** line by line; a difference beyond the tolerance is flagged for the engineer. | Should | After learning | BR-08 |
+| FR-QTO-04 | The **tolerance is a per-run setting, default 0%** (M-79), chosen by the engineer when the run starts. Whether it can also differ per trade or only globally is open (Q26). | Should | After learning | BR-09 |
+| FR-QTO-05 | **Drawing order proposed:** DWG/DXF and vector PDF first, scans last (Q28). | Should | After learning | BR-13 |
+| FR-QTO-06 | The engineer approves every reconciled quantity (FR-GAT-02); nothing is written to the Tender from the QTO without approval. | Should | After learning | BR-02 |
+| FR-QTO-07 | Each measurement keeps its evidence (file, layer or page, region) like other extracted values (FR-AGT-03). | Should | After learning | BR-08 |
+
 ### 9. Non-functional requirements
 
 | ID | Category | Requirement | Target |
@@ -620,6 +677,8 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | --- | --- | --- | --- |
 | Sprint 1 (≤ 1 week) | Platform skeleton and governance | AUTH, SHELL, DEPT, USR, AGT-01..07, ORC-02..03, APR-01..05, MDL-01..06, USE-01..04, AUD-01..05, SET, MON, DEP, AGT-09, AGT-10 | Sprint 1 Definition of Done (doc 01) |
 | Sprint 2 (≤ 1 week) | **Status: built through M-74, not yet run live (golden-set report, real pricing reader account and browser check pending).** Tender agents T1–T6 live in the Tender tab (all six, Q16; T4 became Push, M-33), plus AGT-14..17, INV-01..06, PRC-07 and the chat | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
+| Next (after Sprint 2, sprint to be set) | Gates, learning and a faster breakdown agent | GAT-01..02, LRN-01..09, BKD-01..10 | Golden set: breakdown quality not lower than today; tokens and cost per item measured and lower; every item still approved by an engineer |
+| After learning | Quantity take-off | QTO-01..07 (VER-01..04 if confirmed) | Measured quantities reconcile to the BOQ within the per-run tolerance on sample drawings, DWG/DXF and vector PDF first |
 | Sprint 3 (≤ 1 week) | Agents learn: preferences per user and lessons approved by the admin (Q11) | MEM-01..11 (scope to confirm, Q12, Q13), USR-08 | Lessons improve a Tender agent on the golden set without breaking it; admin approval enforced |
 | Sprint 4 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
 | First production install | Running on the production server | DEP-02 on the production host, TLS, backups | US-14 passed; pen-test checklist |
@@ -698,26 +757,30 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | Q23 | Does the run cost cap (default $0.50) apply to the whole thread of a run, including revisions after chat, or to each turn? Proposed default: to each turn; monthly budgets still apply to everything. **Answered (M-16): each turn; monthly budgets still apply to everything.** | Tarek | Answered |
 | Q24 | Reuse the contracting-hub parser, template matching and title rules as the base for T1–T3 (port with tests), instead of writing them again? Proposed: yes. | Tarek | Sprint 2 day 2 |
 | Q25 | What cost per BOQ line and per BOQ is acceptable? To set after the first full run. | Tarek | After the first full run |
+| Q26 | Is the QTO tolerance set **per trade** as well as per run, or only per run? (Per run, default 0%, is decided: M-79.) | Tarek | Before the QTO design |
+| Q27 | Confirm the per-stage verifiers, the +/-15% rate benchmark, RateObservations and the per-line audit record (§8.20). Proposals only. | Tarek | Before the learning design is final |
+| Q28 | Confirm the drawing order for QTO: DWG/DXF and vector PDF first, scans last. Proposal only. | Tarek | Before the QTO design |
+| Q29 | The free OpenRouter model for meaning-matching (FR-BKD-01) conflicts with M-51 (no free models). Confirm the exception is limited to matching on non-confidential names, or pick a paid cheap model. | Tarek | Before the breakdown optimisation is built |
 
 ### 18. Traceability matrix
 
 | BR | FRs | NFRs | Stories | Release |
 | --- | --- | --- | --- | --- |
 | BR-01 | AUTH-01..06 | NFR-01 | US-01 | S1 |
-| BR-02 | AGT-02, ORC-02, APR-01..06, USR-03 | NFR-01 | US-07, US-08 | S1–S2 |
+| BR-02 | AGT-02, ORC-02, APR-01..06, USR-03, GAT-01..02, LRN-06, BKD-05, QTO-06 | NFR-01 | US-07, US-08 | S1–S2 |
 | BR-03 | MDL-02, MDL-03, AUD-05, MON-02, INV-02 (embeddings through the gateway) | NFR-02, NFR-03 | US-05 | S1–S2 |
 | BR-04 | DEPT-01..04, SHELL-03, ORC-01 | — | US-03 | S1 |
 | BR-05 | USR-01..07, DEPT-04, SET-* | NFR-01 | US-04 | S1 |
 | BR-06 | AGT-01, MDL-01..07, ORC-03 | — | US-05 | S1–S2 |
-| BR-07 | USE-01..05, MDL-04, MDL-05 | NFR-12 | US-09, US-10 | S1–S2 |
-| BR-08 | AGT-03, AGT-13, AUD-01..06, APR-05 | NFR-08 | US-11, US-30 | S1–S2 |
+| BR-07 | USE-01..05, MDL-04, MDL-05, LRN-01..05, BKD-01..04, BKD-07..08 | NFR-12 | US-09, US-10 | S1–S2 |
+| BR-08 | AGT-03, AGT-13, AUD-01..06, APR-05, GAT-02, LRN-07, BKD-06, BKD-10, VER-01..03, QTO-02, QTO-03, QTO-07 | NFR-08 | US-11, US-30 | S1–S2 |
 | BR-09 | SHELL-01..06, AGT-04, AGT-09..12, AGT-15 | NFR-09, NFR-10 | US-02, US-06, US-29, US-30, US-32, US-35 | S1–S2 |
 | BR-10 | SET-01, DEP-01..03 | NFR-11 | US-12, US-14 | S1 |
 | BR-11 | AGT-05, AGT-06, INV-01, INV-02 | — | US-06, US-36 | S1–S2 |
 | BR-12 | AUTH-02..04, MON-01..03, DEP-03, USR-07 | NFR-01..08 | US-13 | S1 |
-| BR-13 | AGT-07, DEPT-02, roadmap §13, AGT-14..17, PRC-07, INV-01..06 | — | US-31..38 | S1–Later |
+| BR-13 | AGT-07, DEPT-02, roadmap §13, AGT-14..17, PRC-07, INV-01..06, BKD-03, QTO-01, QTO-05 | — | US-31..38 | S1–Later |
 | BR-14 | BLD-01..19, USR-09 | NFR-01, NFR-02, NFR-08, NFR-10 | US-15..20 | Later |
-| BR-15 | MEM-01..13, USR-08, BLD-19 | NFR-02, NFR-03, NFR-08 | US-21..28 | S2–Later |
+| BR-15 | MEM-01..13, USR-08, BLD-19, LRN-07..08, BKD-09 | NFR-02, NFR-03, NFR-08 | US-21..28 | S2–Later |
 
 ### 19. Glossary
 

@@ -2,9 +2,11 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-18 · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-28 (docs only: BRD 1.25, M-75..M-80) · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
+
+- **Next-work scope added to the PRD (BRD 1.25, M-75..M-80, Nov 28, docs only, no code changed):** gates stay as built and no auto-pass (§8.17); mining and continuous learning with token savings (§8.18); breakdown agent optimisation approved (§8.19); per-stage verifiers and rate benchmark are proposals (§8.20); QTO stage after the learning work, tolerance per run default 0% (§8.21). The Sprint 2 technical design (doc 05) is unchanged because nothing built changed; each new piece needs its own plan and design before building.
 
 - **Sprint 2 documents are approved** (M-54). Decisions M-19 to M-54 are in `memory.md`; build notes and staging results (S11–S13, S15, S18, S19) are in [doc 05 §16](docs/05-technical-design-sprint-2.md).
 - **Days 2–3:** pause/resume, T1 on spreadsheets, versions and chat, package approval, T3, Push, T2 matching (see doc 05 §16).
@@ -41,6 +43,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 ## Next steps
 
+-1. **Plan the learning and breakdown-optimisation work (§8.18, §8.19) in plan mode for Tarek's approval, then QTO later.** Answer Q26..Q29 first (per-trade QTO tolerance, verifiers/benchmark, drawing order, free model vs M-51).
 0. **M-73 step 2 (needs a plan and Tarek's approval):** a norms table per trade owned by the engineers (cement, sand, aggregate, bricks, mortar, tiles, paint, waste, productivity, confirmed against Egyptian practice), a trade classifier that loads it, a code validator with one retry, and breakdown scoring on the golden set. Tarek: run T2 on a few items and judge the basis lines.
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.
 2. **ERP admin (needed before T5 is used for real):** create the dedicated **read-only pricing reader account** (read on Purchase Invoice, Purchase Order, Supplier Quotation, Currency Exchange, Subcontractor Contract; no write role) and put it in `.env` as `CW_PRICING_ERP_USER` / `CW_PRICING_ERP_PASSWORD`. **Dev now uses `cw-test@friends.test` as that account**, so replace it, and then **remove Purchase User from `cw-test`** (engineers must not read purchases; while `cw-test` is both an engineer and the reader, "engineers cannot read purchases" cannot be tested live). Also open: read access to UOM and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)). Contract prices are tested only against mocks until the real account exists.
@@ -51,6 +54,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 | Doc | Q | Topic | Needed by |
 | --- | --- | --- | --- |
+| 02 | Q26..Q29 | QTO tolerance per trade, verifiers and rate benchmark, QTO drawing order, free matching model vs M-51 | Before each design |
 | 02 | Q25 | Acceptable cost per BOQ line and per BOQ | After the first full run |
 | 02 | Q20 | More golden-set BOQs (incl. PDF and scans) | Needed by day 5 |
 | — | — | The real read-only pricing reader account (M-58); UOM read access | Before T5 is used for real |
