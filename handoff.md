@@ -2,7 +2,7 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-28 (docs only: BRD 1.27, M-75..M-83) · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-28 (docs only: BRD 1.27, M-75..M-84) · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
 
