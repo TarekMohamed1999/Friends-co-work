@@ -1,7 +1,9 @@
 # BRD & PRD: Friends Co-worker
 
-Nov 18, 2026 · Tarek Mohamed · Version 1.27 (draft for approval)
+Nov 18, 2026 · Tarek Mohamed · Version 1.28 (draft for approval)
 
+> **Changes in 1.28 (M-85, M-86, 2026-11-28):** new FR-LRN-10 (retention of learning events, M-86).  Tarek approved the plan for §8.18 and §8.19 (defaults: reuse only for names equal after normalising, parallel limit 5, the $0.50 per-turn cap stays, cost report on the item card and the usage page, style questions up front). **Part A is built: FR-LRN-01 (recording) is done** as write-only `learning_events` (migration 0006 also creates `learned_mappings` and `model_cache` for the next parts). Nothing reads the events yet.
+>
 > **Changes in 1.27 (M-83, 2026-11-28):** Tarek **sticks to DeepSeek** for the breakdown agent: matching by meaning also uses a DeepSeek model (the cheap `deepseek-v4-flash-0731` first), not Nemotron; Claude Haiku 5.5 was suggested as a challenger for Arabic and English construction wording and is **not adopted** (FR-BKD-01).
 >
 > **Changes in 1.26 (M-81, M-82, 2026-11-28):** Tarek answered Q26..Q29. **Q29:** no free model; matching by meaning uses a **cheap paid model with zero retention** (M-51 stands), starting with `nvidia/nemotron-3.5-lightning`, compared on the golden set with `deepseek-v4-flash-0731` and `nemotron-3-nano-30b-a3b` (FR-BKD-01). **Q26:** QTO tolerance is a run setting that can also be set per trade (FR-QTO-04). **Q27:** the per-stage verifiers, the ±15% rate benchmark, RateObservations and the per-line audit record are **confirmed** (§8.20). **Q28:** the QTO drawing order is **confirmed** (FR-QTO-05).
@@ -437,7 +439,7 @@ flowchart LR
 Extends agentic item retrieval (FR-AGT-14) and the self-implementation/subcontract style question (FR-AGT-15). It is **not** model training and not agent memory (§8.15): it is a store of engineer-confirmed facts the code consults before it calls a model.
 | ID | Requirement | Priority | Release | BR |
 | --- | --- | --- | --- | --- |
-| FR-LRN-01 | Record, per item and per run: the engineer's **edits as diffs** against the proposal, **approvals**, **rejections**, the **ERP item chosen** for each search, and the **style answer** (self or subcontract). | Must | Next | BR-08, BR-07 |
+| FR-LRN-01 | Record, per item and per run: the engineer's **edits as diffs** against the proposal, **approvals**, **rejections**, the **ERP item chosen** for each search, and the **style answer** (self or subcontract). | Must | S2+ (built, Part A, M-85) | BR-08, BR-07 |
 | FR-LRN-02 | **Reuse before the model:** an engineer-confirmed item mapping or style answer for the same (or normalised-equal) text is offered first and the model is not called for that step. | Must | Next | BR-07 |
 | FR-LRN-03 | **Cache** repeated model calls for identical input (same prompt version, model and normalised input); the cache key includes the prompt version so a changed prompt never serves old answers. | Must | Next | BR-07 |
 | FR-LRN-04 | **Send only the closest rules and examples** to the model (ranked, capped by a token budget), not the whole rule book or all precedents. | Must | Next | BR-07 |
@@ -446,6 +448,7 @@ Extends agentic item retrieval (FR-AGT-14) and the self-implementation/subcontra
 | FR-LRN-07 | **Learned rules are versioned and engineer-approved** before they are used; every use records the rule version; an approved rule can be **rolled back** to an earlier version. Learning only from approved items. | Must | Next | BR-08, BR-15 |
 | FR-LRN-08 | Mining runs over recorded edits and approvals to **propose** rules and synonym mappings (for example "plaster includes mesh", "this subcontract name = that ERP item"); proposals wait for approval and never apply themselves. | Should | Next | BR-15 |
 | FR-LRN-09 | **No model retraining or fine-tuning.** Improvement comes only from stored rules, mappings, examples and caching. Learning respects zero retention (BR-03) and the confidentiality of prices (FR-PRC-08). | Must | Next | BR-03 |
+| FR-LRN-10 | **Retention of learning events (M-86):** the setting `retention.learning_days` (default 365). The daily purge deletes learning events older than that which never became a learned mapping or rule. Events behind an approved mapping or rule are kept; the rule carries its own value, so it works even if the source event is deleted. | Must | Part C | BR-03, BR-15 |
 
 #### 8.19 Breakdown agent optimisation (BKD)
 Approved by Tarek on 2026-11-28 (M-78). Changes how T2 is run internally; the engineer-facing results and gates stay as in FR-AGT-14..17.
@@ -681,7 +684,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | --- | --- | --- | --- |
 | Sprint 1 (≤ 1 week) | Platform skeleton and governance | AUTH, SHELL, DEPT, USR, AGT-01..07, ORC-02..03, APR-01..05, MDL-01..06, USE-01..04, AUD-01..05, SET, MON, DEP, AGT-09, AGT-10 | Sprint 1 Definition of Done (doc 01) |
 | Sprint 2 (≤ 1 week) | **Status: built through M-74, not yet run live (golden-set report, real pricing reader account and browser check pending).** Tender agents T1–T6 live in the Tender tab (all six, Q16; T4 became Push, M-33), plus AGT-14..17, INV-01..06, PRC-07 and the chat | Tender agents T1–T6 in the build order of §13.1, AGT-08, ORC-01 (with the run-engine split), AGT-11..13, APR-06, MDL-07, USE-05, AUD-06 | Golden-set accuracy ≥ 95%; data-entry time measured vs. manual |
-| Next (after Sprint 2, sprint to be set) | Gates, learning and a faster breakdown agent | GAT-01..02, LRN-01..09, BKD-01..10 | Golden set: breakdown quality not lower than today; tokens and cost per item measured and lower; every item still approved by an engineer |
+| Next (after Sprint 2, sprint to be set; **Part A built**: LRN-01) | Gates, learning and a faster breakdown agent | GAT-01..02, LRN-01..10, BKD-01..10 | Golden set: breakdown quality not lower than today; tokens and cost per item measured and lower; every item still approved by an engineer |
 | After learning | Quantity take-off | QTO-01..07 (VER-01..04 are in the Next row's scope when built) | Measured quantities reconcile to the BOQ within the per-run tolerance on sample drawings, DWG/DXF and vector PDF first |
 | Sprint 3 (≤ 1 week) | Agents learn: preferences per user and lessons approved by the admin (Q11) | MEM-01..11 (scope to confirm, Q12, Q13), USR-08 | Lessons improve a Tender agent on the golden set without breaking it; admin approval enforced |
 | Sprint 4 (≤ 1 week) | Contracting agent live in Contracting tab | Contracting agent(s) | Same as Sprint 2 |
@@ -776,7 +779,7 @@ Suggested build order, with each step usable on its own: T1 → T3 + T4 → T2 �
 | BR-04 | DEPT-01..04, SHELL-03, ORC-01 | — | US-03 | S1 |
 | BR-05 | USR-01..07, DEPT-04, SET-* | NFR-01 | US-04 | S1 |
 | BR-06 | AGT-01, MDL-01..07, ORC-03 | — | US-05 | S1–S2 |
-| BR-07 | USE-01..05, MDL-04, MDL-05, LRN-01..05, BKD-01..04, BKD-07..08 | NFR-12 | US-09, US-10 | S1–S2 |
+| BR-07 | USE-01..05, MDL-04, MDL-05, LRN-01..05, LRN-10, BKD-01..04, BKD-07..08 | NFR-12 | US-09, US-10 | S1–S2 |
 | BR-08 | AGT-03, AGT-13, AUD-01..06, APR-05, GAT-02, LRN-07, BKD-06, BKD-10, VER-01..03, QTO-02, QTO-03, QTO-07 | NFR-08 | US-11, US-30 | S1–S2 |
 | BR-09 | SHELL-01..06, AGT-04, AGT-09..12, AGT-15 | NFR-09, NFR-10 | US-02, US-06, US-29, US-30, US-32, US-35 | S1–S2 |
 | BR-10 | SET-01, DEP-01..03 | NFR-11 | US-12, US-14 | S1 |

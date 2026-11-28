@@ -209,7 +209,7 @@ sequenceDiagram
 
 Every finished item is kept in the run memo, so each question's replay costs nothing; a model's pick counts only if code confirms it is a real candidate.
 
-## 5. Data model changes (migrations 0003 to 0005)
+## 5. Data model changes (migrations 0003 to 0006)
 
 | Table or column | Change | Rule |
 | --- | --- | --- |
@@ -233,6 +233,14 @@ Every finished item is kept in the run memo, so each question's replay costs not
 | `inventory_documents` | department, uploader, `doc_type` (price_list, project_breakdown, rate_analysis, specification, supplier_quotation, other, approved_breakdown), title, notes (supplier, project, date), file path, `source` (upload or run), `status` (queued, indexing, ready, failed, disabled), chunk count, error, `index_model` | Business data, kept until deleted by the uploader or an admin; not touched by the payload purge |
 | `inventory_chunks` | document, seq, text, `embedding vector(1536)`, model | hnsw cosine index; department filter through the document |
 | `inventory_prices` | document, item name, unit, rate, currency, supplier, list date, `embedding vector(1536)` | Parsed price-list rows; rows that fail are counted, never guessed |
+
+**Migration 0006 (learning, M-77, M-85):**
+
+| Table | Columns | Rule |
+| --- | --- | --- |
+| `learning_events` | department, run (set null on delete), user, agent slug, item no, `kind` (edit, approve, reject, item_chosen, style_answer, push), `key` (normalised text), `data` JSONB | Write-only in Part A. Not a payload column: it is not purged with payloads (learning needs it); Part C adds its own rule, `retention.learning_days` (M-86). Holds item text, parts, units, quantities and the chosen ERP item only, never prices, suppliers or documents (M-57). Index (kind, key) and (run) |
+| `learned_mappings` | department, `kind` (item_map, style, rule), `key`, `part`, `value`, `version`, `status` (proposed, approved, retired), source event, approved by/at | Unique (department, kind, key, part, version). **Created, not used yet** (Part C: reuse, rules, rollback) |
+| `model_cache` | `cache_key` (unique), prompt version, model, `answer` (P), tokens, hits, last hit | **Created, not used yet** (Part B: repeat cache). The key includes prompt version and model |
 
 New settings: `inventory.enabled`, `inventory.embedding_model` (default `openai/text-embedding-3-small`). No column for `hidden` (an attribute of the agent definition, excluded from the user's agent list) or for partial output (it is written to `runs.output` and announced by an `output.partial` event).
 
@@ -282,6 +290,9 @@ The question card, chat panel and version selector on the agent page (mockup lay
 
 ### C32 Internal agents: item retrieval and consistency review
 `item_rag.py`: for items the code could not settle, a model writes short search words (batches of 15), `LiveRetriever` searches the ERP as the user under the part's Item Group rule, ranks by name closeness and hit count, a model judges by candidate number and may ask one refinement, and code accepts only a real candidate; the result is `BreakdownLine.suggestion`, `item` stays empty until the engineer clicks Accept (M-38, M-63). `consistency.py`: groups similar items, a model proposes fixes, code verifies and applies them (bounded changes), each listed with its reason, the original kept for Undo (M-69). Both are memoized in the run memo and audited with counts only.
+
+### C35 Learning events (Part A of M-77/M-85)
+`services/learning.py` records what engineers do; it only writes `learning_events`. Hooks: the output edit (`PATCH /runs/{id}/output`, `api/runs.py`) records, per BOQ item, an `edit` diff (title, style, lines added, removed, changed with only part, item, item label, quantity, unit, basis), an `approve` for a newly approved item and an `item_chosen` for each ERP item set on a line (key `<part>|<normalised name the agent suggested>`, with whether the engineer accepted the agent's suggestion); single approval and rejection of a proposal (`api/proposals.py`); executed Push and Add proposals with the final breakdown (`_learn_from_push`); the style answer in T2 (`record_in_run`, once per run and item so a replay does not duplicate it). Every `record*` runs in a savepoint and never raises, so the engineer's action cannot fail because recording failed. Line pairing for the diff: by part and normalised name first, then by part and position.
 
 ### C33 Inventory, indexer and librarian
 `services/inventory.py` (chunking, text extraction, price-column guess and row parsing, vector search, precedents), `api/inventory.py`, hidden agent `tender.indexer` (extract, chunk, embed through `ctx.embed` and the gateway, store; embedding vectors are summarised in `llm_calls`), `librarian.py` (queries by model, embeddings, vector search, judge by number, pack from the original text; `price_rows` for T5), `llm/client.embed`. Scans are marked "not indexed". Precedents: after a confirmed push, each executed template becomes an `approved_breakdown` document, once (`record_precedents`). The Inventory switch and embedding model are settings; the admin must also enable the indexer agent with a connection and model.
@@ -339,6 +350,7 @@ Existing logs, usage, audit and health apply. Added: audit events `question_aske
 
 | DoD item or FR | Test | Level |
 | --- | --- | --- |
+| Learning events (LRN-01, M-77) | `tests/test_learning.py`: diff of titles, lines, approvals and chosen items; no extra line fields (no prices); an edit records edit, approve and item_chosen; a save without changes records nothing; style answer once across replays; rejection note; push events once; a recording failure never breaks the save | Unit + integration |
 | Pause and resume (AGT-11) | `ask_user` stops the loop, state saved, answer resumes, expired question fails the run, only the owner answers | Unit and integration with a fake model |
 | Versions and corrections (AGT-12, 13) | Correction creates v2, v1 proposals `superseded`, v1 readable, feedback row written, cap per turn | Unit |
 | Package approval (APR-06) | Order respected, `$ref` resolved, first failure stops, rerun skips executed, double click once | Unit with respx on the ERP |
@@ -390,6 +402,7 @@ Deploy on the dev VM with `cw.sh restart`; migrations 0003 to 0005 are forward-o
 
 | Risk | Status and mitigation |
 | --- | --- |
+| Learning events keep item text and quantities outside the payload purge | Accepted (learning needs them); they hold no prices, suppliers or documents (M-57), checked by a test; decided (M-86): setting `retention.learning_days` (365), the daily purge deletes older events that never became a learned mapping or rule, built in Part C |
 | Too much for one week | **Happened and was absorbed:** all of days 2 to 5 plus unplanned scope (style, consistency, Inventory) were built on one calendar day; none of it ran live. Scope is Tarek's decision (M-19) |
 | SDK stop and resume does not behave as assumed | Closed (S11 pass); code-driven agents replay from memo instead |
 | Ported code carries hidden bugs | Tests from the hub's fixtures; S15 passed |
@@ -633,3 +646,9 @@ As planned, with what actually happened (the estimates were not validated and we
 - **Consistency reviewer:** `consistency_prompt` prints each line as `item x qty unit (basis: …)`; `CONSISTENCY_RULES` compares quantities in the same unit, leaves differences the basis explains, and asks for a `basis` with a changed quantity; `Fix.basis` (optional) is written onto the line by `apply_fixes` for an accepted `set_qty` or `replace_with`.
 - **Unchanged:** `QUERY_RULES`; the code checks on fixes (bounds, real lines, at most 6 changes) and on judged items (a real candidate of the right Item Group).
 - **Tests:** backend 334, frontend 94.
+
+### Built: learning events, Part A (Nov 28, 2026, M-77, M-85)
+- **Migration 0006** and models `LearningEvent`, `LearnedMapping`, `ModelCache` (the last two are created for Parts B and C and unused).
+- **`services/learning.py`** and hooks as in C35. Write-only: no agent or screen reads the events yet.
+- **Tests:** backend 342 passed (8 new in `test_learning.py`). Migration 0006 upgraded and downgraded on a scratch database. Frontend untouched.
+- **Not built (later parts):** grouping, parallel items, tools, cache, verifier (Part B); reuse before the model, mining, rules, token and cost report (Part C).

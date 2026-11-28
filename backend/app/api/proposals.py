@@ -7,7 +7,7 @@ from app.api.deps import current_session, current_user, err
 from app.core.db import get_db
 from app.erp import gateway as erp
 from app.models import Agent, ProposedAction, User
-from app.services import proposals, sessions
+from app.services import learning, proposals, sessions
 
 router = APIRouter(prefix="/api/v1")
 
@@ -41,6 +41,8 @@ async def approve(proposal_id: str, user: User = Depends(current_user), s: sessi
         p, link = await proposals.approve(db, user, s.sid, proposal_id)
     except proposals.ProposalError as e:
         raise _raise(e) from None
+    if await learning.record_approvals(db, user.id, p.run_id, [p], "approve"):  # M-77 (write-only)
+        await db.commit()
     return proposals.view(p, link=link)
 
 
@@ -64,4 +66,6 @@ async def reject(proposal_id: str, body: RejectBody, user: User = Depends(curren
         p = await proposals.reject(db, user, proposal_id, body.note)
     except proposals.ProposalError as e:
         raise _raise(e) from None
+    if await learning.record_rejection(db, user.id, p, body.note):  # M-77 (write-only)
+        await db.commit()
     return proposals.view(p)

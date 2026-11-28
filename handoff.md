@@ -2,9 +2,11 @@
 
 Where the project stands between sprints. Rewrite this file (do not append) at the end of every sprint and whenever work stops mid-sprint. Decisions go in [memory.md](memory.md), not here.
 
-**Last updated:** 2026-11-28 (docs only: BRD 1.27, M-75..M-83) · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
+**Last updated:** 2026-11-28 (docs only: BRD 1.28, M-75..M-85) · **Phase:** Sprint 2, day 5 in progress (pipeline built and tested, live run pending) · **Code:** `backend/` 266 tests, `frontend/` 75 tests, served at http://localhost:8200 (restarted on the day-4 code; no new migration).
 
 ## Where we are
+
+- **Learning Part A built (Nov 28, branch `claude/learning-part-a`, M-85, not merged):** migration 0006 (`learning_events`, `learned_mappings`, `model_cache`), `services/learning.py` with write-only hooks (edit diffs, approvals, rejections, chosen ERP item, style answer, push). Backend 342 tests pass. **Part C must include the learning-event retention rule (M-86: `retention.learning_days` 365, keep events behind approved rules).** **Next: wait for Tarek, then Part B (breakdown optimisation).** Tarek runs the baseline/golden-set tests himself (M-85); the runner and steps still need to be prepared.
 
 - **Next-work scope added to the PRD (BRD 1.25, M-75..M-80, Nov 28, docs only, no code changed):** gates stay as built and no auto-pass (§8.17); mining and continuous learning with token savings (§8.18); breakdown agent optimisation approved (§8.19); per-stage verifiers and rate benchmark confirmed (§8.20); QTO stage after the learning work, tolerance per run (default 0%) and per trade (§8.21). The Sprint 2 technical design (doc 05) is unchanged because nothing built changed; each new piece needs its own plan and design before building.
 
@@ -43,7 +45,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 ## Next steps
 
--1. **Plan the learning and breakdown-optimisation work (§8.18, §8.19) in plan mode for Tarek's approval, then QTO later.** Q26..Q29 are answered (M-81, M-82); matching and generation both stay on DeepSeek (M-83, `deepseek-v4-flash-0731` for matching); no Nemotron or Haiku.
+-1. **Part B (breakdown optimisation, FR-BKD) after Tarek says go**, then Part C (reuse, mining, cost report). Defaults are in M-85. Before Part B: Tarek's baseline run.
 0. **M-73 step 2 (needs a plan and Tarek's approval):** a norms table per trade owned by the engineers (cement, sand, aggregate, bricks, mortar, tiles, paint, waste, productivity, confirmed against Egyptian practice), a trade classifier that loads it, a code validator with one retry, and breakdown scoring on the golden set. Tarek: run T2 on a few items and judge the basis lines.
 1. **Day 5 rest:** live run of the pipeline and the golden-set report (needs a test-user password or Tarek's run, and his BOQs), the optional Tender chat (last, M-53/M-62), browser check of the package screen in Arabic and on a phone; merge the other session's T1 PDF/scan work and re-run all tests.
 2. **ERP admin (needed before T5 is used for real):** create the dedicated **read-only pricing reader account** (read on Purchase Invoice, Purchase Order, Supplier Quotation, Currency Exchange, Subcontractor Contract; no write role) and put it in `.env` as `CW_PRICING_ERP_USER` / `CW_PRICING_ERP_PASSWORD`. **Dev now uses `cw-test@friends.test` as that account**, so replace it, and then **remove Purchase User from `cw-test`** (engineers must not read purchases; while `cw-test` is both an engineer and the reader, "engineers cannot read purchases" cannot be tested live). Also open: read access to UOM and `update_tender_resource_rates` ([spec](docs/erp/01-update-tender-resource-rates.md)). Contract prices are tested only against mocks until the real account exists.

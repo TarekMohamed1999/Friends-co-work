@@ -408,6 +408,53 @@ class RunPrivate(Base, Row):
     data: Mapped[dict | list | None] = mapped_column(NULLABLE_JSON)  # (P)
 
 
+class LearningEvent(Base, Row):
+    """One thing an engineer did that the platform can learn from (M-77, FR-LRN-01): an edit as a diff, an approval, a rejection, the ERP item chosen for a search, a style answer,
+    an approved push. Write-only until the reuse step is built. It never holds prices, suppliers or documents (M-57); `data` carries item text, parts, units and quantities only.
+    Not a payload column: it outlives the retention purge, because learning needs it."""
+    __tablename__ = "learning_events"
+    __table_args__ = (Index("ix_learning_events_kind_key", "kind", "key"), Index("ix_learning_events_run", "run_id"))
+    department_id: Mapped[uuid.UUID | None] = fk("departments", nullable=True)
+    run_id: Mapped[uuid.UUID | None] = fk("runs", nullable=True, ondelete="SET NULL")
+    user_id: Mapped[uuid.UUID | None] = fk("users", nullable=True)
+    agent_slug: Mapped[str | None] = mapped_column(String)
+    item_no: Mapped[str | None] = mapped_column(String)  # the BOQ item number the event is about
+    kind: Mapped[str] = mapped_column(String)  # edit | approve | reject | item_chosen | style_answer | push
+    key: Mapped[str | None] = mapped_column(String)  # the normalised text it is found by later (item text, or "<part>|<item name>")
+    data: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
+
+
+class LearnedMapping(Base, Row):
+    """A fact the engineers confirmed, reused before a model is called (FR-LRN-02, FR-LRN-07). Versioned; only an approved version is used; an approved one can be retired
+    (rolled back to the previous version). Created in a later step; this step only creates the table."""
+    __tablename__ = "learned_mappings"
+    __table_args__ = (UniqueConstraint("department_id", "kind", "key", "part", "version"),)
+    department_id: Mapped[uuid.UUID] = fk("departments")
+    kind: Mapped[str] = mapped_column(String)  # item_map | style | rule
+    key: Mapped[str] = mapped_column(String)
+    part: Mapped[str] = mapped_column(String, default="")  # material_items | labor_items | subcontract_items | equipment_items, or "" when it does not apply
+    value: Mapped[dict | None] = mapped_column(NULLABLE_JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String, default="proposed")  # proposed | approved | retired
+    source_event_id: Mapped[uuid.UUID | None] = fk("learning_events", nullable=True, ondelete="SET NULL")
+    approved_by: Mapped[uuid.UUID | None] = fk("users", nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModelCache(Base, Row):
+    """Answers to model calls kept for identical input (FR-LRN-03). The key includes the prompt version and model, so a changed prompt never serves an old answer.
+    Created in a later step; this step only creates the table."""
+    __tablename__ = "model_cache"
+    cache_key: Mapped[str] = mapped_column(String, unique=True)
+    prompt_version: Mapped[str] = mapped_column(String)
+    model_id: Mapped[str] = mapped_column(String)
+    answer: Mapped[dict | list | None] = mapped_column(NULLABLE_JSON)  # (P)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    hits: Mapped[int] = mapped_column(Integer, default=0)
+    last_hit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Feedback(Base, Row):
     __tablename__ = "feedback"
     run_id: Mapped[uuid.UUID] = fk("runs", ondelete="CASCADE")

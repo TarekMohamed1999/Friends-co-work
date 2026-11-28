@@ -23,6 +23,7 @@ from app.agents.departments.tender.title_rules import UOMS
 from app.agents.departments.tender.source_lines import SourceLine, lines_from_run, lines_from_text
 from app.agents.registry import register
 from app.erp.errors import ErpError
+from app.services import learning
 from app.services.intake import IntakeError
 
 MAX_LINES = 500
@@ -273,6 +274,8 @@ class BreakdownEngineer(AgentDefinition):
                          {"label": "Self implementation for all remaining items", "value": "self_all"}, {"label": "Subcontract for all remaining items", "value": "subcontract_all"}],
                         allow_free_text=False)
                     style = bd.normalise_style(answer.removesuffix("_all")) or "self"
+                    await learning.record_in_run(ctx.run_id, ctx.user_id, "tender.breakdown_engineer", "style_answer", ln.no, normalise_text(ln.text),
+                                                 {"style": style, "for_all": answer.endswith("_all"), "text": ln.text[:300], "unit": ln.uom})  # M-77, once per item
                     if answer.endswith("_all"):
                         sticky = style
                 if ln.no in done:
