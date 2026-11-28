@@ -88,6 +88,18 @@ start_vite() {
 	(cd "$ROOT/frontend"; nohup npm run dev -- --host 0.0.0.0 --port "$VITE_PORT" >>"$RUN/logs/vite.log" 2>&1 </dev/null & echo $! >"$RUN/vite.pid"); sleep 3
 }
 
+# Redis holds the job queue and sessions in an append-only file; stop it gracefully so the file is never left half-written (a corrupt file stops Redis starting).
+# `shutdown save` flushes first; if Redis does not answer, fall back to a plain TERM (which Redis also handles by saving), and only then to nothing.
+stop_redis() {
+	if command -v redis-cli >/dev/null 2>&1 && redis-cli -h 127.0.0.1 -p "$REDIS_PORT" ping >/dev/null 2>&1; then
+		redis-cli -h 127.0.0.1 -p "$REDIS_PORT" shutdown save >/dev/null 2>&1
+		for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(port_pid "$REDIS_PORT")" ] && break; sleep 0.3; done
+	elif [ -f "$RUN/redis.pid" ]; then
+		kill "$(cat "$RUN/redis.pid")" 2>/dev/null
+	fi
+	rm -f "$RUN/redis.pid"
+}
+
 stop_all() {
 	say "Stopping"
 	for n in api vite worker1 worker2 worker3; do
@@ -95,7 +107,7 @@ stop_all() {
 	done
 	for p in "$API_PORT" "$VITE_PORT"; do pid="$(port_pid "$p")"; [ -n "$pid" ] && kill "$pid" 2>/dev/null; done  # anything started by hand
 	pkill -f "[a]rq app.worker" 2>/dev/null
-	[ -f "$RUN/redis.pid" ] && { kill "$(cat "$RUN/redis.pid")" 2>/dev/null; }
+	stop_redis
 	[ -n "$PGBIN" ] && [ -f "$PGDATA/postmaster.pid" ] && "$PGBIN/pg_ctl" -D "$PGDATA" -m fast stop >/dev/null 2>&1
 	echo "  stopped"
 }

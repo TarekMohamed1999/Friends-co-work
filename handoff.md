@@ -74,4 +74,4 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 - **`runs.state` size with scans (S17)** is unmeasured.
 - **Templates are unmarked and unpriced** (M-29, M-32): the review before Push is the only check.
 - **Not yet clicked through:** Sprint 1 pages and the day-2/3/4 pages in a browser; the Docker package is untested.
-- Notes: `cw.sh stop` also kills anything on :8200 and arq workers; tests never read the dev OpenRouter key; creating an ERP template also creates an Item `WI-<name>`; the test user's ERP role cannot be changed by Claude (the change was refused), so ask the ERP admin.
+- Notes: `cw.sh stop` now stops Redis gracefully (`redis-cli shutdown save`; falls back to TERM) so the append file is not left half-written (M-86); it also kills anything on :8200 and arq workers; tests never read the dev OpenRouter key; creating an ERP template also creates an Item `WI-<name>`; the test user's ERP role cannot be changed by Claude (the change was refused), so ask the ERP admin.
