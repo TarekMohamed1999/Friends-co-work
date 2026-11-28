@@ -238,7 +238,7 @@ Every finished item is kept in the run memo, so each question's replay costs not
 
 | Table | Columns | Rule |
 | --- | --- | --- |
-| `learning_events` | department, run (set null on delete), user, agent slug, item no, `kind` (edit, approve, reject, item_chosen, style_answer, push), `key` (normalised text), `data` JSONB | Write-only in Part A. Not a payload column: it is not purged with payloads (learning needs it). Holds item text, parts, units, quantities and the chosen ERP item only, never prices, suppliers or documents (M-57). Index (kind, key) and (run) |
+| `learning_events` | department, run (set null on delete), user, agent slug, item no, `kind` (edit, approve, reject, item_chosen, style_answer, push), `key` (normalised text), `data` JSONB | Write-only in Part A. Not a payload column: it is not purged with payloads (learning needs it); Part C adds its own rule, `retention.learning_days` (M-86). Holds item text, parts, units, quantities and the chosen ERP item only, never prices, suppliers or documents (M-57). Index (kind, key) and (run) |
 | `learned_mappings` | department, `kind` (item_map, style, rule), `key`, `part`, `value`, `version`, `status` (proposed, approved, retired), source event, approved by/at | Unique (department, kind, key, part, version). **Created, not used yet** (Part C: reuse, rules, rollback) |
 | `model_cache` | `cache_key` (unique), prompt version, model, `answer` (P), tokens, hits, last hit | **Created, not used yet** (Part B: repeat cache). The key includes prompt version and model |
 
@@ -402,7 +402,7 @@ Deploy on the dev VM with `cw.sh restart`; migrations 0003 to 0005 are forward-o
 
 | Risk | Status and mitigation |
 | --- | --- |
-| Learning events keep item text and quantities outside the payload purge | Accepted (learning needs them); they hold no prices, suppliers or documents (M-57), checked by a test; a retention rule for them is a Part C decision |
+| Learning events keep item text and quantities outside the payload purge | Accepted (learning needs them); they hold no prices, suppliers or documents (M-57), checked by a test; decided (M-86): setting `retention.learning_days` (365), the daily purge deletes older events that never became a learned mapping or rule, built in Part C |
 | Too much for one week | **Happened and was absorbed:** all of days 2 to 5 plus unplanned scope (style, consistency, Inventory) were built on one calendar day; none of it ran live. Scope is Tarek's decision (M-19) |
 | SDK stop and resume does not behave as assumed | Closed (S11 pass); code-driven agents replay from memo instead |
 | Ported code carries hidden bugs | Tests from the hub's fixtures; S15 passed |

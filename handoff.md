@@ -6,7 +6,7 @@ Where the project stands between sprints. Rewrite this file (do not append) at t
 
 ## Where we are
 
-- **Learning Part A built (Nov 28, branch `claude/learning-part-a`, M-85, not merged):** migration 0006 (`learning_events`, `learned_mappings`, `model_cache`), `services/learning.py` with write-only hooks (edit diffs, approvals, rejections, chosen ERP item, style answer, push). Backend 342 tests pass. **Next: wait for Tarek, then Part B (breakdown optimisation).** Tarek runs the baseline/golden-set tests himself (M-85); the runner and steps still need to be prepared.
+- **Learning Part A built (Nov 28, branch `claude/learning-part-a`, M-85, not merged):** migration 0006 (`learning_events`, `learned_mappings`, `model_cache`), `services/learning.py` with write-only hooks (edit diffs, approvals, rejections, chosen ERP item, style answer, push). Backend 342 tests pass. **Part C must include the learning-event retention rule (M-86: `retention.learning_days` 365, keep events behind approved rules).** **Next: wait for Tarek, then Part B (breakdown optimisation).** Tarek runs the baseline/golden-set tests himself (M-85); the runner and steps still need to be prepared.
 
 - **Next-work scope added to the PRD (BRD 1.25, M-75..M-80, Nov 28, docs only, no code changed):** gates stay as built and no auto-pass (§8.17); mining and continuous learning with token savings (§8.18); breakdown agent optimisation approved (§8.19); per-stage verifiers and rate benchmark confirmed (§8.20); QTO stage after the learning work, tolerance per run (default 0%) and per trade (§8.21). The Sprint 2 technical design (doc 05) is unchanged because nothing built changed; each new piece needs its own plan and design before building.
 
